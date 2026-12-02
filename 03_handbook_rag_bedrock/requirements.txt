@@ -1,0 +1,4 @@
+#### B. `03_handbook_rag_bedrock/requirements.txt`
+boto3
+gradio
+python-dotenv
