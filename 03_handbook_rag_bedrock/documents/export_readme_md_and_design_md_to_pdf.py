@@ -1,125 +1,120 @@
-"""
-Convert `DESIGN.md` and `DESIGN.md` in `03_handbook_rag_bedrock/` into clean PDF files.
-
-Usage:
-    pip install fpdf2
-    python 03_handbook_rag_bedrock/export_docs_to_pdf.py
-"""
-
 from pathlib import Path
-import re
-
+import textwrap
 from fpdf import FPDF
 
-APP_DIR = Path(__file__).resolve().parent
-DOCS_TO_EXPORT = ["DESIGN.md", "DESIGN.md"]
 
-
-def _sanitize_for_latin1(text: str) -> str:
-    """Replace box-drawing/Unicode symbols with clean ASCII equivalents for built-in PDF fonts."""
+def _sanitize_text(text: str) -> str:
     replacements = {
-        "→": "->",
-        "←": "<-",
-        "—": "--",
-        "–": "-",
-        "“": '"',
-        "”": '"',
-        "‘": "'",
-        "’": "'",
-        "•": "*",
-        "│": "|",
-        "├": "+",
-        "└": "+",
-        "┌": "+",
-        "┐": "+",
-        "┘": "+",
-        "─": "-",
-        "▲": "^",
-        "▼": "v",
-        "►": ">",
-        "◄": "<",
+        "\u2014": "--",
+        "\u2013": "-",
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2022": "*",
+        "\u2192": "->",
+        "\u2500": "-",
+        "\u2502": "|",
+        "\u250c": "+",
+        "\u2510": "+",
+        "\u2514": "+",
+        "\u2518": "+",
+        "\u251c": "+",
+        "\u2524": "+",
+        "\u252c": "+",
+        "\u2534": "+",
+        "\u253c": "+",
+        "\u2550": "=",
+        "\u2551": "|",
+        "\u25b2": "^",
+        "\u25bc": "v",
     }
     for src, dst in replacements.items():
         text = text.replace(src, dst)
     return text.encode("latin-1", errors="replace").decode("latin-1")
 
 
-def _strip_inline_md(text: str) -> str:
-    """Remove simple inline Markdown markers (`**`, `` ` ``) for clean PDF paragraphs."""
-    text = re.sub(r"\*\*(.*?)\*\*", r"\1", text)
-    text = re.sub(r"`([^`]+)`", r"\1", text)
-    text = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", text)
-    return _sanitize_for_latin1(text)
-
-
-def render_markdown_to_pdf(md_path: Path, pdf_path: Path) -> None:
-    """Render a Markdown document with headings, lists, and ASCII diagrams to PDF."""
+def md_to_pdf(md_path: Path, pdf_path: Path) -> None:
     pdf = FPDF(orientation="P", unit="mm", format="A4")
-    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.set_margins(left=12, top=12, right=12)
+    pdf.set_auto_page_break(auto=True, margin=12)
     pdf.add_page()
 
+    usable_width = pdf.w - pdf.l_margin - pdf.r_margin
+    raw_lines = md_path.read_text(encoding="utf-8").splitlines()
     in_code_block = False
 
-    for raw_line in md_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.rstrip()
+    for raw_line in raw_lines:
+        clean_line = _sanitize_text(raw_line)
+        stripped = clean_line.strip()
 
-        if line.strip().startswith("```"):
+        if stripped.startswith("```"):
             in_code_block = not in_code_block
             pdf.ln(2)
             continue
 
         if in_code_block:
             pdf.set_font("Courier", size=8)
-            safe_code = _sanitize_for_latin1(line) or " "
-            pdf.multi_cell(0, 4.2, safe_code)
-            continue
-
-        stripped = line.strip()
-        if not stripped:
-            pdf.ln(3)
-            continue
-
-        if stripped == "---":
-            y = pdf.get_y()
-            pdf.line(10, y, 200, y)
-            pdf.ln(3)
+            wrapped_lines = textwrap.wrap(
+                clean_line if clean_line else " ",
+                width=92,
+                replace_whitespace=False,
+                drop_whitespace=False,
+                break_long_words=True,
+                break_on_hyphens=False,
+            ) or [""]
+            for wline in wrapped_lines:
+                pdf.set_x(pdf.l_margin)
+                pdf.cell(usable_width, 4.2, wline, new_x="LMARGIN", new_y="NEXT")
             continue
 
         if stripped.startswith("# "):
-            pdf.set_font("Helvetica", style="B", size=16)
-            pdf.multi_cell(0, 8, _strip_inline_md(stripped[2:]))
+            pdf.ln(3)
+            pdf.set_font("Helvetica", style="B", size=15)
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(usable_width, 7, stripped[2:].strip())
             pdf.ln(2)
         elif stripped.startswith("## "):
-            pdf.ln(2)
-            pdf.set_font("Helvetica", style="B", size=13)
-            pdf.multi_cell(0, 7, _strip_inline_md(stripped[3:]))
-            pdf.ln(1)
+            pdf.ln(2.5)
+            pdf.set_font("Helvetica", style="B", size=12.5)
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(usable_width, 6, stripped[3:].strip())
+            pdf.ln(1.5)
         elif stripped.startswith("### "):
-            pdf.ln(1)
+            pdf.ln(2)
             pdf.set_font("Helvetica", style="B", size=11)
-            pdf.multi_cell(0, 6, _strip_inline_md(stripped[4:]))
-        elif stripped.startswith("#### "):
-            pdf.set_font("Helvetica", style="B", size=10)
-            pdf.multi_cell(0, 5.5, _strip_inline_md(stripped[5:]))
-        elif stripped.startswith("> "):
-            pdf.set_font("Helvetica", style="I", size=9.5)
-            pdf.multi_cell(0, 5, _strip_inline_md(stripped[2:]))
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(usable_width, 5.5, stripped[4:].strip())
+            pdf.ln(1)
+        elif not stripped:
+            pdf.ln(2.5)
         else:
             pdf.set_font("Helvetica", size=10)
-            pdf.multi_cell(0, 5.2, _strip_inline_md(stripped))
+            wrapped_lines = textwrap.wrap(
+                clean_line,
+                width=95,
+                replace_whitespace=True,
+                drop_whitespace=True,
+                break_long_words=True,
+                break_on_hyphens=False,
+            ) or [""]
+            for wline in wrapped_lines:
+                pdf.set_x(pdf.l_margin)
+                pdf.cell(usable_width, 5, wline, new_x="LMARGIN", new_y="NEXT")
 
     pdf.output(str(pdf_path))
 
 
 def main() -> None:
-    for filename in DOCS_TO_EXPORT:
-        md_file = APP_DIR / filename
-        if not md_file.exists():
-            print(f"Skipping missing file: {md_file}")
-            continue
-        pdf_file = md_file.with_suffix(".pdf")
-        render_markdown_to_pdf(md_file, pdf_file)
-        print(f"Generated: {pdf_file}")
+    docs_dir = Path(__file__).resolve().parent
+    for name in ("README", "DESIGN"):
+        md_file = docs_dir / f"{name}.md"
+        pdf_file = docs_dir / f"{name}.pdf"
+        if md_file.exists():
+            md_to_pdf(md_file, pdf_file)
+            print(f"Generated: {pdf_file}")
+        else:
+            print(f"Skipped (missing): {md_file}")
 
 
 if __name__ == "__main__":
