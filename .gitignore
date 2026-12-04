@@ -19,3 +19,4 @@ __pycache__/
 
 # Ignore Terraform executable plugins etc
 .terraform/
+terraform.tfvars
