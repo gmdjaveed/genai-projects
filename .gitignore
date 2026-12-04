@@ -16,3 +16,6 @@ __pycache__/
 
 # IDE files (optional: remove .idea/ if you want to share PyCharm run configs)
 .idea/
+
+# Ignore Terraform executable plugins etc
+.terraform/

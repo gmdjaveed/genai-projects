@@ -43,9 +43,9 @@ resource "aws_bedrockagent_knowledge_base" "handbook" {
 }
 
 resource "aws_bedrockagent_data_source" "handbook_s3" {
-  name                 = "${var.project_prefix}-s3-source"
-  knowledge_base_id    = aws_bedrockagent_knowledge_base.handbook.id
-  data_source_type     = "MANAGED_KNOWLEDGE_BASE_CONNECTOR"
+  name              = "${var.project_prefix}-s3-source"
+  knowledge_base_id = aws_bedrockagent_knowledge_base.handbook.id
+  data_source_type  = "MANAGED_KNOWLEDGE_BASE_CONNECTOR"
 
   data_source_configuration {
     type = "MANAGED_KNOWLEDGE_BASE_CONNECTOR"
