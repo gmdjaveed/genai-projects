@@ -4,30 +4,34 @@ locals {
   account_id = var.aws_account_id != "<AWS_ACCOUNT_ID>" ? var.aws_account_id : data.aws_caller_identity.current.account_id
 }
 
-# 1. Dedicated Runtime Workload Role (used by ECS Fargate Task Role and optional local STS AssumeRole)
+# 1. Dedicated Runtime Workload Role (used by ECS Fargate Task Role and local STS AssumeRole from PyCharm)
 resource "aws_iam_role" "workload" {
   name = "${var.project_prefix}-workload-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "AllowEcsTasksAssumeRole"
-        Effect = "Allow"
-        Principal = {
-          Service = "ecs-tasks.amazonaws.com"
+    Statement = concat(
+      [
+        {
+          Sid    = "AllowEcsTasksAssumeRole"
+          Effect = "Allow"
+          Principal = {
+            Service = "ecs-tasks.amazonaws.com"
+          }
+          Action = "sts:AssumeRole"
         }
-        Action = "sts:AssumeRole"
-      },
-      {
-        Sid    = "AllowAccountPrincipalsAssumeRole"
-        Effect = "Allow"
-        Principal = {
-          AWS = "arn:aws:iam::${local.account_id}:root"
+      ],
+      length(var.workload_assume_role_principals) > 0 ? [
+        {
+          Sid    = "AllowLocalDevPrincipalsAssumeRole"
+          Effect = "Allow"
+          Principal = {
+            AWS = var.workload_assume_role_principals
+          }
+          Action = "sts:AssumeRole"
         }
-        Action = "sts:AssumeRole"
-      }
-    ]
+      ] : []
+    )
   })
 }
 

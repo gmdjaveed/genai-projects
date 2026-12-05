@@ -93,3 +93,9 @@ variable "log_retention_days" {
   type        = number
   default     = 7
 }
+
+variable "workload_assume_role_principals" {
+  description = "IAM principal ARNs (such as genai-local-dev user ARN) allowed to assume the workload role locally via STS."
+  type        = list(string)
+  default     = []
+}
