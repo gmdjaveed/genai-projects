@@ -75,7 +75,7 @@ genai-projects/
       * `northstar-handbook-04-kb-service-role` (for Bedrock KB S3 read + Titan embedding invocation).
     * `storage_kb.tf`: Dedicated S3 bucket (`force_destroy = true` for clean teardown), uploaded handbook `.md` files, new Bedrock Knowledge Base, and data source.
     * `ecs_fargate.tf`: Amazon ECR repository, CloudWatch Log Group, ECS Cluster, Fargate Task Definition, Security Group, and ECS Service.
-    * `outputs.tf`: Outputs new `kb_id`, `data_source_id`, `s3_bucket_name`, `workload_role_arn`, and `ecr_repository_url`.
+    * `outputs.tf`: Outputs new `knowledge_base_id`, `data_source_id`, `s3_bucket_name`, `workload_role_arn`, and `ecr_repository_url`.
 * **Verification Checkpoint:** Run `terraform init`, `terraform validate`, and `terraform plan` using the `admin` AWS profile to confirm zero syntax errors and clean resource diffs.
 
 ---

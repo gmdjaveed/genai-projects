@@ -43,7 +43,7 @@ genai-projects/
     ├── .dockerignore                   # Excludes .venv, .env, .git, infra state & tests
     ├── .env.example                    # Local PyCharm config template (no secrets)
     ├── requirements.txt                # boto3, gradio, python-dotenv, pytest
-    ├── document/                       # Technology reference guides
+    ├── documents/                      # Technology reference guides
     │   ├── amazon_ecs_on_fargate_alb_reference_guide.md
     │   ├── terraform_iac_reference_guide.md
     │   ├── docker_reference_guide.md
@@ -167,7 +167,7 @@ genai-projects/
 |  • retrieve_chunks(query, top_k, settings) -> tuple[list[dict], str | None]       |
 |      - Validates non-empty query                                                  |
 |      - Calls `agent_runtime.retrieve(knowledgeBaseId=..., retrievalQuery=...,     |
-|          retrievalConfiguration={"vectorSearchConfiguration": {"numberOfResults":k}})`|
+|          retrievalConfiguration={"managedSearchConfiguration": {"numberOfResults":k}})`|
 |      - Catches `(ClientError, BotoCoreError)` and returns clean error tuple       |
 |  • format_chunks_markdown(query, top_k, settings) -> str                          |
 |  • answer_with_citations(query, top_k, settings) -> str                           |
@@ -199,7 +199,7 @@ genai-projects/
 | **`storage_kb.tf`** | Document store & Bedrock KB | `aws_s3_bucket.handbook` (`force_destroy = true`), `aws_s3_object.handbook_docs`, `aws_bedrockagent_knowledge_base.handbook`, `aws_bedrockagent_data_source.handbook_s3`. |
 | **`alb_network.tf`** | Multi-AZ VPC & Load Balancer | `aws_vpc`, 2 public + 2 private `aws_subnet`s, `aws_internet_gateway`, `aws_nat_gateway`, `aws_security_group` (ALB & ECS), `aws_lb`, `aws_lb_target_group`, `aws_lb_listener`. |
 | **`ecs_fargate.tf`** | Container registry, logs & compute | `aws_ecr_repository.app` (`force_delete = true`), `aws_cloudwatch_log_group.app`, `aws_ecs_cluster.main`, `aws_ecs_task_definition.app`, `aws_ecs_service.app`. |
-| **`outputs.tf`** | CLI/App handoff values | `kb_id`, `data_source_id`, `s3_bucket_name`, `workload_role_arn`, `ecr_repository_url`, `alb_url`. |
+| **`outputs.tf`** | CLI/App handoff values | `knowledge_base_id`, `data_source_id`, `s3_bucket_name`, `workload_role_arn`, `ecr_repository_url`, `alb_url`. |
 
 ---
 

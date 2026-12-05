@@ -1,22 +1,12 @@
-# terraform {
-#   required_version = ">= 1.5.0"
-#
-#   required_providers {
-#     aws = {
-#       source  = "hashicorp/aws"
-#       version = "~> 5.80"
-#     }
-#   }
-# }
-
-# To get support for managed_knowledge_base_configuration
+# Requires AWS provider >= 6.64.0 for managed_knowledge_base_configuration
+# and managed_knowledge_base_connector_configuration support.
 terraform {
   required_version = ">= 1.6.0"
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = ">= 5.100.0"
+      version = ">= 6.64.0"
     }
   }
 }

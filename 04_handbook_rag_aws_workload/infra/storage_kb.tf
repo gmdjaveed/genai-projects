@@ -32,7 +32,16 @@ resource "aws_bedrockagent_knowledge_base" "handbook" {
   knowledge_base_configuration {
     type = "MANAGED"
 
-    managed_knowledge_base_configuration {}
+    managed_knowledge_base_configuration {
+      embedding_model_type = "CUSTOM"
+      embedding_model_arn  = "arn:aws:bedrock:${var.aws_region}::foundation-model/${var.embedding_model_id}"
+
+      embedding_model_configuration {
+        bedrock_embedding_model_configuration {
+          dimensions = 1024
+        }
+      }
+    }
   }
 
   depends_on = [
@@ -53,7 +62,13 @@ resource "aws_bedrockagent_data_source" "handbook_s3" {
         type    = "S3"
         version = "1"
         connectionConfiguration = {
-          bucketArn = aws_s3_bucket.handbook.arn
+          bucketName           = aws_s3_bucket.handbook.bucket
+          bucketOwnerAccountId = local.account_id
+        }
+        aclEnabled = false
+        filterConfiguration = {
+          inclusionPrefixes      = ["${var.handbook_s3_prefix}/"]
+          maxFileSizeInMegaBytes = "500"
         }
       })
     }
