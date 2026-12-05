@@ -48,7 +48,7 @@ resource "aws_iam_role_policy" "workload" {
         Action = [
           "bedrock:Retrieve"
         ]
-        Resource = "arn:aws:bedrock:${var.aws_region}:${local.account_id}:knowledge-base/*"
+        Resource = aws_bedrockagent_knowledge_base.handbook.arn
       },
       {
         Sid    = "BedrockRuntimeModelsScoped"
@@ -104,6 +104,14 @@ resource "aws_iam_role" "kb_service" {
           Service = "bedrock.amazonaws.com"
         }
         Action = "sts:AssumeRole"
+        Condition = {
+          StringEquals = {
+            "aws:SourceAccount" = local.account_id
+          }
+          ArnLike = {
+            "aws:SourceArn" = "arn:aws:bedrock:${var.aws_region}:${local.account_id}:knowledge-base/*"
+          }
+        }
       }
     ]
   })
