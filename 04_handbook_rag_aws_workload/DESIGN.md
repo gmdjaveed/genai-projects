@@ -47,7 +47,6 @@ genai-projects/
     │   ├── amazon_ecs_on_fargate_alb_reference_guide.md
     │   ├── automated_testing_and_llm_judge_guide.md
     │   ├── aws_sts_reference_guide.md
-    │   ├── aws_sts_reference_guide_basics.md
     │   ├── docker_reference_guide.md
     │   ├── ecs_fargate_component_hierarchy_handoff_iam_roles_guide.md
     │   ├── ecs_networking_awsvpc_vs_bridge_port_mapping_hierarchy_guide.md

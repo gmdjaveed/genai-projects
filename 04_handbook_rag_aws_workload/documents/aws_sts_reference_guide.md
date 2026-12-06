@@ -1,8 +1,8 @@
 # AWS Security Token Service (STS) — Basics & Project Reference Guide
 
-> **Project Context:** `04_handbook_rag_aws_workload` (Northstar Cloud Employee Handbook RAG on Amazon ECS Fargate + ALB + Amazon Bedrock)
->
-> **Purpose:** A beginner-friendly reference explaining **AWS Security Token Service (STS)** (mapped to Java/Spring Security concepts), how temporary credentials and `AssumeRole` work, how STS connects local PyCharm testing to ECS Fargate cloud execution using a single dedicated workload role, and CLI verification/troubleshooting tips.
+> **Project Context:** `04_handbook_rag_aws_workload` (Northstar Cloud Employee Handbook RAG on Amazon ECS Fargate + ALB + Amazon Bedrock)  
+> **Purpose:** A beginner-friendly reference explaining **AWS Security Token Service (STS)** (mapped to Java/Spring Security concepts), how temporary credentials and `AssumeRole` work, how STS connects local PyCharm testing to ECS Fargate cloud execution using a single dedicated workload role, and CLI verification/troubleshooting tips.  
+> **Companion Guides:** See [`iam_roles_permissions_confused_deputy_guide.md`](./iam_roles_permissions_confused_deputy_guide.md) for visual IAM role & confused-deputy diagrams, and [`../infra/README.md`](../infra/README.md) for the step-by-step local STS profile setup & Terraform runbook.
 
 ---
 
@@ -27,7 +27,7 @@
 For AWS STS to issue temporary credentials for an IAM Role, **both sides of the trust boundary must agree**:
 
 1. **Caller Identity Policy ("Am I allowed to ask for this role?"):**
-   * The calling principal (e.g., your local CLI/admin session) must have `sts:AssumeRole` permission targeting the Role ARN.
+   * The calling principal (e.g., `genai-local-dev` via `northstar-handbook-local-dev-policy`) must have `sts:AssumeRole` permission targeting the Role ARN.
 2. **Target Role Trust Policy ("Does this role trust me?"):**
    * The target role's trust policy must explicitly list the caller (an AWS account/principal or an AWS service principal such as `ecs-tasks.amazonaws.com` or `bedrock.amazonaws.com`) with `"Action": "sts:AssumeRole"`.
 
@@ -59,7 +59,10 @@ For AWS STS to issue temporary credentials for an IAM Role, **both sides of the 
 | :--- | :--- | :--- |
 | **`aws sts get-caller-identity`** | Returns `UserId`, `Account`, and `Arn` of the active AWS credentials (never requires extra IAM permissions). | Confirming whether your shell/PyCharm is using `user/...`, `assumed-role/northstar-handbook-04-workload-role/...`, or `admin`. |
 | **`sts:AssumeRole`** | Exchanges caller authorization for temporary credentials (`ASIA...`) scoped to the target role's permissions. | Used automatically by AWS CLI / `boto3` when a `~/.aws/config` profile specifies `role_arn` + `source_profile`. |
+| **`sts:GetSessionToken`** | Issues temporary credentials for an IAM user (commonly paired with MFA). | Obtaining short-lived MFA-backed session credentials when direct IAM user calls are needed. |
 | **ECS Container Metadata / Task Role** | Amazon ECS invokes STS behind the scenes and injects rotating temporary credentials into the Fargate task environment. | Used automatically by `boto3` inside our ECS Fargate container—zero keys or `AWS_PROFILE` needed. |
+
+> *(Note: `aws sts get-caller-identity` only reports **who** you are authenticating as—it does not list every IAM permission attached to that identity.)*
 
 ---
 
@@ -69,9 +72,9 @@ A key requirement of `04_handbook_rag_aws_workload` is **using the exact same de
 
 ```text
                        [northstar-handbook-04-workload-role]
-                         Permissions:
-                           • bedrock:Retrieve (on 04_* Knowledge Base)
-                           • bedrock:InvokeModel (on amazon.nova-micro-v1:0)
+                         Permissions (Least Privilege):
+                           • bedrock:Retrieve (exact 04_* Knowledge Base ARN)
+                           • bedrock:InvokeModel (amazon.nova-micro-v1:0 & amazon.nova-lite-v1:0)
                                   ▲                        ▲
          (Local PyCharm / CLI)    │                        │    (AWS ECS Fargate)
          STS AssumeRole via       │                        │    ECS Task Role attached
@@ -89,7 +92,7 @@ Once Terraform creates `northstar-handbook-04-workload-role` (and outputs `workl
 ```ini
 [profile northstar-04-workload]
 role_arn = arn:aws:iam::<AWS_ACCOUNT_ID>:role/northstar-handbook-04-workload-role
-source_profile = <YOUR_BASE_CLI_PROFILE>
+source_profile = genai-dev
 region = us-east-1
 output = json
 ```
@@ -117,11 +120,11 @@ arn:aws:sts::<AWS_ACCOUNT_ID>:assumed-role/northstar-handbook-04-workload-role/b
 ## 5. Practical Guardrails & Troubleshooting
 
 1. **Separate Provisioning (`admin`) from Runtime (`workload`):**
-   * Run `terraform apply` and `terraform destroy` with your `admin` profile (`iam:CreateRole`, `iam:PassRole`, ECS/ALB/S3/KB permissions).
+   * Run `terraform apply` and `terraform destroy` with your non-root `admin` profile (`iam:CreateRole`, `iam:PassRole`, ECS/ALB/S3/KB permissions).
    * Run `python -m app.ui`, `pytest`, and the ECS Fargate task with `northstar-handbook-04-workload-role`.
 2. **Watch Shell Environment Variable Precedence:**
    * If `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, or `AWS_SESSION_TOKEN` are already exported in your shell, they override `AWS_PROFILE`. Check with `env | grep -E '^AWS_'` (Bash/Cygwin) or `Get-ChildItem Env:AWS_*` (PowerShell) if `get-caller-identity` shows an unexpected ARN.
 3. **`AccessDenied` on `sts:AssumeRole`:**
-   * Check two places: (a) ensure your `source_profile` identity has permission to call `sts:AssumeRole` on `northstar-handbook-04-workload-role`, and (b) ensure the role's Trust Policy in `infra/iam.tf` allows your AWS account/principal to assume it.
+   * Check two places: (a) ensure your `source_profile` identity (`genai-local-dev`) has permission to call `sts:AssumeRole` on `northstar-handbook-04-workload-role`, and (b) ensure `workload_assume_role_principals` in `infra/terraform.tfvars` (used by `infra/iam.tf`) includes your user ARN.
 4. **Never Commit Session Tokens or Account IDs:**
    * Keep `.env` out of Git (`.gitignore`) and use `<AWS_ACCOUNT_ID>` placeholders in committed documentation and `.tfvars.example` templates.
