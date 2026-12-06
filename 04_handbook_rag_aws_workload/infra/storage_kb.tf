@@ -71,6 +71,12 @@ resource "aws_bedrockagent_data_source" "handbook_s3" {
           maxFileSizeInMegaBytes = "500"
         }
       })
+
+      media_extraction_configuration {
+        image_extraction_configuration {
+          image_extraction_status = "ENABLED"
+        }
+      }
     }
   }
 

@@ -25,3 +25,6 @@ __pycache__/
 tfplan
 crash.log
 terraform.tfvars
+
+# Local private files not be checked into github!
+execution_workspace.txt
