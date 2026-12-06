@@ -118,6 +118,6 @@ terraform destroy -var-file="terraform.tfvars"
 
 * [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md) — 6-step end-to-end project roadmap
 * [`../DESIGN.md`](../DESIGN.md) — HLD/LLD diagrams, end-to-end flows, Docker/ECR commands, and cost breakdown
-* [`../documents/iam_roles_permissions_confused_deputy_guide.md`](../documents/iam_roles_permissions_confused_deputy_guide.md) — Visual IAM roles, permissions, and confused-deputy guide
-* [`terraform_installation_formatting_validation_guide.md`](./terraform_installation_formatting_validation_guide.md) — Windows Terraform installation, `fmt`, and `validate` walkthrough
-* [`step_2_terraform_infrastructure_summary.md`](./step_2_terraform_infrastructure_summary.md) — Concise Step 2 file summary
+* [`../documents/terraform_iac_concepts_and_components_guide.md`](../documents/terraform_iac_concepts_and_components_guide.md) — Terraform concepts, Java/Spring Boot mental model, state diagram & component map
+* [`../documents/terraform_windows_setup_and_cli_guide.md`](../documents/terraform_windows_setup_and_cli_guide.md) — Windows 11 installation (`winget`/PATH), `fmt`/`validate` walkthrough & CLI cheatsheet
+* [`../documents/iam_roles_permissions_confused_deputy_guide.md`](../documents/iam_roles_permissions_confused_deputy_guide.md) — Visual IAM roles, permissions, and confused-deputy protection guide

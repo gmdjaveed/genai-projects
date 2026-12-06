@@ -43,13 +43,18 @@ genai-projects/
     ├── .dockerignore                   # Excludes .venv, .env, .git, infra state & tests
     ├── .env.example                    # Local PyCharm config template (no secrets)
     ├── requirements.txt                # boto3, gradio, python-dotenv, pytest
-    ├── documents/                      # Technology reference guides
+    ├── documents/                      # Technology & setup reference guides
     │   ├── amazon_ecs_on_fargate_alb_reference_guide.md
-    │   ├── terraform_iac_reference_guide.md
-    │   ├── docker_reference_guide.md
-    │   ├── aws_sts_reference_guide.md
     │   ├── automated_testing_and_llm_judge_guide.md
-    │   └── gradio_reference_guide.md
+    │   ├── aws_sts_reference_guide.md
+    │   ├── aws_sts_reference_guide_basics.md
+    │   ├── docker_reference_guide.md
+    │   ├── ecs_fargate_component_hierarchy_handoff_iam_roles_guide.md
+    │   ├── ecs_networking_awsvpc_vs_bridge_port_mapping_hierarchy_guide.md
+    │   ├── gradio_reference_guide.md
+    │   ├── iam_roles_permissions_confused_deputy_guide.md
+    │   ├── terraform_iac_concepts_and_components_guide.md
+    │   └── terraform_windows_setup_and_cli_guide.md
     ├── app/
     │   ├── __init__.py
     │   ├── config.py                   # Typed environment & runtime settings loader
@@ -62,6 +67,7 @@ genai-projects/
     │       ├── 03_expenses_and_travel.md
     │       └── 04_it_security_and_equipment.md
     ├── infra/                          # Idempotent Terraform IaC + teardown
+    │   ├── README.md                   # Single-stop Terraform execution & teardown runbook
     │   ├── versions.tf                 # Terraform & AWS provider configuration
     │   ├── variables.tf                # Single-place configuration & placeholders
     │   ├── terraform.tfvars.example    # Template (<AWS_ACCOUNT_ID>, <YOUR_PUBLIC_IP>/32)
@@ -289,6 +295,8 @@ genai-projects/
 ---
 
 ## 6. CLI Provisioning & Zero-Cost Teardown Runbook
+
+> **Detailed Terraform Runbook & Setup Guides:** See [`infra/README.md`](./infra/README.md) for the authoritative 8-step Terraform + local STS execution order, [`documents/terraform_windows_setup_and_cli_guide.md`](./documents/terraform_windows_setup_and_cli_guide.md) for Windows setup/`fmt`/`validate`, and [`documents/terraform_iac_concepts_and_components_guide.md`](./documents/terraform_iac_concepts_and_components_guide.md) for IaC concepts and component maps.
 
 ### 6.1 Centralized Configuration (`infra/terraform.tfvars.example`)
 All environment-specific settings are managed in a single `.tfvars` file (with `terraform.tfvars` excluded from Git):

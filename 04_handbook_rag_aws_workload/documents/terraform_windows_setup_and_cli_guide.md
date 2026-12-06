@@ -1,8 +1,10 @@
-# Terraform Setup, Formatting (`fmt`) & Validation (`validate`) Guide
+# Terraform Windows Setup, Formatting (`fmt`) & Validation (`validate`) Guide
 
-> **Project Context:** `04_handbook_rag_aws_workload` (`infra/` directory)
->
-> **Purpose:** A complete, step-by-step checklist to verify whether **Terraform** is installed on your Windows 11 laptop (PowerShell, Cygwin, or PyCharm Terminal), install it from official HashiCorp sources if missing, format and validate your `.tf` files inside `infra/`, provision resources safely using a non-root admin profile, and tear down resources cleanly.
+> **Project Context:** `04_handbook_rag_aws_workload` (`infra/` directory)  
+> **Purpose:** A step-by-step checklist to check or install **Terraform** on Windows 11 (PowerShell, Cygwin, or PyCharm Terminal), format (`fmt`) and validate (`validate`) your `.tf` files locally, and reference common Terraform CLI commands.  
+> **Related Guides:**  
+> • Step-by-step provisioning, KB sync, local STS setup & zero-cost teardown: [`../infra/README.md`](../infra/README.md)  
+> • Core IaC concepts, state lifecycle & resource map: [`terraform_iac_concepts_and_components_guide.md`](./terraform_iac_concepts_and_components_guide.md)
 
 ---
 
@@ -79,7 +81,7 @@ terraform fmt
 ```
 
 ### Step 3: Initialize Providers (`terraform init`)
-Before running `terraform validate` for the first time in `infra/`, initialize the working directory so Terraform downloads the `hashicorp/aws` provider schema into `.terraform/`:
+Before running `terraform validate` for the first time in `infra/`, initialize the working directory so Terraform downloads the `hashicorp/aws` (`>= 6.64.0`) provider schema into `.terraform/`:
 
 ```bash
 terraform init
@@ -99,47 +101,24 @@ terraform validate
 
 ---
 
-## 4. Usage (with Non-Root Admin Provisioning Profile)
+## 4. Provisioning, KB Sync & Teardown Runbook
 
-Before provisioning resources in `us-east-1`, prepare `terraform.tfvars` from `terraform.tfvars.example`, replace `<AWS_ACCOUNT_ID>`, `<YOUR_PUBLIC_IP>/32`, and `workload_assume_role_principals` (e.g., `arn:aws:iam::<AWS_ACCOUNT_ID>:user/genai-local-dev`), and confirm `aws sts get-caller-identity` resolves to a **non-root** IAM identity (such as `admin1`, never `:root`):
+Once `terraform fmt` and `terraform validate` pass, follow the full step-by-step execution order (preparing `terraform.tfvars`, verifying your non-root `admin` profile, running `plan` / `apply`, verifying idempotency, syncing the Bedrock Knowledge Base, configuring local STS role assumption, and zero-cost `terraform destroy`) in:
 
-```bash
-cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload/infra
-cp terraform.tfvars.example terraform.tfvars
-# Edit terraform.tfvars with your account ID, public IP CIDR (<YOUR_PUBLIC_IP>/32), and principal ARNs
-
-export AWS_PROFILE=admin
-aws sts get-caller-identity
-
-terraform init
-terraform fmt
-terraform validate
-terraform plan -var-file="terraform.tfvars"
-terraform apply -var-file="terraform.tfvars"
-```
+* **[`../infra/README.md`](../infra/README.md)** — Single source of truth for running and tearing down `infra/`.
 
 ---
 
-## 5. Zero-Cost Teardown
-
-When you finish testing and want to stop ongoing charges from storage, NAT Gateway, ALB, or compute resources in your account, destroy the Terraform-managed stack using your non-root admin profile:
-
-```bash
-cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload/infra
-export AWS_PROFILE=admin
-terraform destroy -var-file="terraform.tfvars"
-```
-
----
-
-## 6. Quick Command Cheatsheet (`infra/` Directory)
+## 5. Quick Command Cheatsheet (`infra/` Directory)
 
 | Command | What It Does | Requires AWS Credentials? |
 | :--- | :--- | :--- |
 | `terraform -version` | Confirms Terraform CLI version and OS architecture | No |
 | `terraform fmt` | Auto-formats `.tf` indentation and alignment | No |
+| `terraform fmt -check -diff` | Checks formatting without modifying files | No |
 | `terraform init` | Downloads required provider plugins (`hashicorp/aws`) | No |
 | `terraform validate` | Checks HCL syntax, attribute names, and variable references | No |
 | `terraform plan -var-file="terraform.tfvars"` | Previews real AWS resources to create/update | **Yes** (non-root `admin` profile) |
 | `terraform apply -var-file="terraform.tfvars"` | Provisions the AWS resources defined in `infra/` | **Yes** (non-root `admin` profile) |
+| `terraform output` | Prints exported outputs (`knowledge_base_id`, `alb_url`, etc.) | No *(reads local state)* |
 | `terraform destroy -var-file="terraform.tfvars"` | Tears down managed AWS resources to prevent ongoing charges | **Yes** (non-root `admin` profile) |
