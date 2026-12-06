@@ -103,7 +103,7 @@ terraform validate
 
 ## 4. Provisioning, KB Sync & Teardown Runbook
 
-Once `terraform fmt` and `terraform validate` pass, follow the full step-by-step execution order (preparing `terraform.tfvars`, verifying your non-root `admin` profile, running `plan` / `apply`, verifying idempotency, syncing the Bedrock Knowledge Base, configuring local STS role assumption, and zero-cost `terraform destroy`) in:
+Once `terraform fmt` and `terraform validate` pass, follow the full step-by-step execution order (preparing `terraform.tfvars`, verifying your non-root `admin` profile, running `plan -out=tfplan` / `apply tfplan`, verifying idempotency, syncing the Bedrock Knowledge Base, configuring local STS role assumption, and zero-cost `terraform destroy`) in:
 
 * **[`../infra/README.md`](../infra/README.md)** — Single source of truth for running and tearing down `infra/`.
 
@@ -118,7 +118,10 @@ Once `terraform fmt` and `terraform validate` pass, follow the full step-by-step
 | `terraform fmt -check -diff` | Checks formatting without modifying files | No |
 | `terraform init` | Downloads required provider plugins (`hashicorp/aws`) | No |
 | `terraform validate` | Checks HCL syntax, attribute names, and variable references | No |
-| `terraform plan -var-file="terraform.tfvars"` | Previews real AWS resources to create/update | **Yes** (non-root `admin` profile) |
-| `terraform apply -var-file="terraform.tfvars"` | Provisions the AWS resources defined in `infra/` | **Yes** (non-root `admin` profile) |
+| `terraform plan -var-file="terraform.tfvars"` | Previews real AWS resources to create/update (no file saved) | **Yes** (non-root `admin` profile) |
+| `terraform plan -var-file="terraform.tfvars" -out=tfplan` | Saves the exact reviewed plan to a gitignored binary file (`tfplan`) | **Yes** (non-root `admin` profile) |
+| `terraform show tfplan` | Displays a saved binary `tfplan` in human-readable form (`-json` for JSON) | No *(reads local plan file)* |
+| `terraform apply tfplan` | Applies the exact saved plan without re-planning (run `rm -f tfplan` after) | **Yes** (non-root `admin` profile) |
+| `terraform apply -var-file="terraform.tfvars"` | Interactive plan + apply (prompts for `yes`) | **Yes** (non-root `admin` profile) |
 | `terraform output` | Prints exported outputs (`knowledge_base_id`, `alb_url`, etc.) | No *(reads local state)* |
 | `terraform destroy -var-file="terraform.tfvars"` | Tears down managed AWS resources to prevent ongoing charges | **Yes** (non-root `admin` profile) |

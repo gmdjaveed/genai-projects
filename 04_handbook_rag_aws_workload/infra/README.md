@@ -40,14 +40,14 @@ Update these values in `terraform.tfvars`:
 * `workload_assume_role_principals` — `["arn:aws:iam::<AWS_ACCOUNT_ID>:user/genai-local-dev"]`
 
 ### Step 2 — Verify Active Non-Root `admin` Identity
+```bash
+# Cygwin / Git Bash
+export AWS_PROFILE=admin
+aws sts get-caller-identity
+```
 ```powershell
 # PowerShell
 $env:AWS_PROFILE = "admin"
-aws sts get-caller-identity
-```
-```bash
-# Git Bash / Cygwin
-export AWS_PROFILE=admin
 aws sts get-caller-identity
 ```
 Confirm the returned ARN is a non-root IAM admin identity (never `:root`).
@@ -57,13 +57,33 @@ Confirm the returned ARN is a non-root IAM admin identity (never `:root`).
 terraform init
 terraform fmt -check -diff
 terraform validate
-terraform plan -var-file="terraform.tfvars"
+
+# Check your current public IP still matches allowed_cidr in terraform.tfvars
+echo "Current IP: $(curl -s https://checkip.amazonaws.com)/32" && grep allowed_cidr terraform.tfvars
+
+# Dry-run and save the exact reviewed plan to a binary file (recommended)
+terraform plan -var-file="terraform.tfvars" -out=tfplan
 ```
 Verify the plan includes 4 `aws_s3_object.handbook_docs` uploads, the `MANAGED` Bedrock KB + S3 connector, 3 IAM roles, VPC/ALB, ECR, and ECS service (`desired_count = 0`).
 
-### Step 4 — Apply & Verify Idempotency
+#### Inspecting a Saved `tfplan` File
+`tfplan` is a **binary** file (gitignored via `.gitignore`)—opening it in a text editor or running `cat tfplan` displays raw binary characters. Always inspect it with `terraform show`:
 ```bash
-terraform apply -var-file="terraform.tfvars"
+# Human-readable view of the saved plan
+terraform show tfplan
+
+# Optional: JSON format (for automation / policy checks)
+terraform show -json tfplan
+```
+> **Tip:** Generate a fresh `tfplan` right before applying (if your public IP, `.tf` files, or AWS state change later, an older `tfplan` becomes stale). If you are only dry-running and not applying right away, clean it up with `rm -f tfplan`.
+
+### Step 4 — Apply, Clean Up Plan File & Verify Idempotency
+```bash
+# Apply the exact saved plan from Step 3 (runs immediately without a second yes/no prompt)
+terraform apply tfplan
+
+# Remove the temporary binary plan file once applied
+rm -f tfplan
 
 # Verify idempotency (should report: No changes. Your infrastructure matches the configuration.)
 terraform plan -var-file="terraform.tfvars"
@@ -71,6 +91,7 @@ terraform plan -var-file="terraform.tfvars"
 # Capture handoff outputs (knowledge_base_id, data_source_id, workload_role_arn, ecr_repository_url, alb_url)
 terraform output
 ```
+*(Alternative for quick interactive sandbox runs: `terraform apply -var-file="terraform.tfvars"` recalculates a fresh plan and waits for you to type `yes`.)*
 
 > **Cost Note:** Once `terraform apply` runs, the **NAT Gateway** (~\$0.045/hr) and **ALB** (~\$0.0225/hr) begin billing even while `desired_count = 0`. Run **Step 8 (`terraform destroy`)** when you finish your testing window.
 

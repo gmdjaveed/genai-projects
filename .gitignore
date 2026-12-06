@@ -17,9 +17,11 @@ __pycache__/
 # IDE files (optional: remove .idea/ if you want to share PyCharm run configs)
 .idea/
 
-# Ignore Terraform executable plugins, state & local vars
+# Ignore Terraform executable plugins, state, plans & local vars
 .terraform/
 *.tfstate
 *.tfstate.*
+*.tfplan
+tfplan
 crash.log
 terraform.tfvars
