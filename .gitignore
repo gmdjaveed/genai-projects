@@ -13,6 +13,7 @@ __pycache__/
 # Environment variables & secrets
 .env
 .env.*
+!.env.example
 
 # IDE files (optional: remove .idea/ if you want to share PyCharm run configs)
 .idea/
