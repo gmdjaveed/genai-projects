@@ -178,6 +178,14 @@ resource "aws_lb_target_group" "app" {
   vpc_id      = aws_vpc.main.id
   target_type = "ip"
 
+  # Required when scaling Gradio to >= 2 ECS tasks so a browser's queue/join
+  # and SSE stream stay pinned to the same container's in-memory session state.
+  stickiness {
+    type            = "lb_cookie"
+    cookie_duration = 3600
+    enabled         = true
+  }
+
   health_check {
     enabled             = true
     path                = "/"
