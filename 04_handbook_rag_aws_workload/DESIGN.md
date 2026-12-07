@@ -52,6 +52,7 @@ genai-projects/
     │   ├── ecs_networking_awsvpc_vs_bridge_port_mapping_hierarchy_guide.md
     │   ├── gradio_reference_guide.md
     │   ├── iam_roles_permissions_confused_deputy_guide.md
+    │   ├── terraform_bedrock_troubleshooting_lessons_learned.md
     │   ├── terraform_iac_concepts_and_components_guide.md
     │   └── terraform_windows_setup_and_cli_guide.md
     ├── app/
@@ -202,7 +203,7 @@ genai-projects/
 | **`variables.tf`** | Single-place parameterization | `aws_region`, `project_prefix`, `allowed_cidr`, `foundation_model_id`, `embedding_model_id`, `desired_count`, `container_port`. |
 | **`iam.tf`** | Three segregated IAM roles | `aws_iam_role.workload`, `aws_iam_role.ecs_execution`, `aws_iam_role.kb_service` + least-privilege inline/managed policies. |
 | **`storage_kb.tf`** | Document store & Bedrock KB | `aws_s3_bucket.handbook` (`force_destroy = true`), `aws_s3_object.handbook_docs`, `aws_bedrockagent_knowledge_base.handbook`, `aws_bedrockagent_data_source.handbook_s3`. |
-| **`alb_network.tf`** | Multi-AZ VPC & Load Balancer | `aws_vpc`, 2 public + 2 private `aws_subnet`s, `aws_internet_gateway`, `aws_nat_gateway`, `aws_security_group` (ALB & ECS), `aws_lb`, `aws_lb_target_group`, `aws_lb_listener`. |
+| **`alb_network.tf`** | Multi-AZ VPC & Load Balancer | `aws_vpc`, 2 public + 2 private `aws_subnet`s, `aws_internet_gateway`, `aws_nat_gateway`, `aws_security_group` (ALB & ECS), `aws_lb`, `aws_lb_target_group` (`lb_cookie` stickiness), `aws_lb_listener`. |
 | **`ecs_fargate.tf`** | Container registry, logs & compute | `aws_ecr_repository.app` (`force_delete = true`), `aws_cloudwatch_log_group.app`, `aws_ecs_cluster.main`, `aws_ecs_task_definition.app`, `aws_ecs_service.app`. |
 | **`outputs.tf`** | CLI/App handoff values | `knowledge_base_id`, `data_source_id`, `s3_bucket_name`, `workload_role_arn`, `ecr_repository_url`, `alb_url`. |
 
@@ -290,6 +291,84 @@ genai-projects/
       └── Judge outputs structured JSON rubric:
             `{"groundedness": 1..5, "citations_valid": bool, "completeness": 1..5, "abstention_ok": bool, "pass": bool}`
 ```
+
+### 5.5 Flow E — Network Routing: Public Internet vs. Private VPC vs. AWS Backbone
+
+```mermaid
+flowchart TB
+    subgraph External["External — Public Internet (Home ISP)"]
+        Browser["User Browser (Allowed Public IP/32)"]
+        Laptop["Local Laptop (PyCharm / Cygwin / Terraform / pytest)"]
+    end
+
+    subgraph AWS["AWS Region: us-east-1"]
+        IGW["Internet Gateway (IGW)"]
+
+        subgraph VPC["Dedicated VPC (10.40.0.0/16)"]
+            subgraph PubSub["Public Subnets (us-east-1a & us-east-1b)"]
+                ALB["Application Load Balancer (:80, lb_cookie sticky)"]
+                NAT["NAT Gateway (us-east-1a — sandbox single NAT)"]
+            end
+
+            subgraph PrivSub["Private Subnets (us-east-1a & us-east-1b, no Public IPs)"]
+                ECS_A["ECS Fargate Task — us-east-1a (10.40.11.x :7860)"]
+                ECS_B["ECS Fargate Task — us-east-1b (10.40.12.x :7860)"]
+            end
+        end
+
+        subgraph AWSServices["AWS Regional Managed Services (us-east-1)"]
+            STS["IAM / STS Control Plane (169.254.170.2 metadata)"]
+            BedrockKB["Amazon Bedrock Managed KB (retrieve)"]
+            BedrockLLM["Amazon Bedrock Runtime (Nova Micro converse)"]
+            ECR["Amazon ECR (Docker image pull)"]
+            CW["Amazon CloudWatch Logs (/ecs/northstar-handbook-04)"]
+            S3["Amazon S3 Handbook Bucket"]
+            Titan["Titan Text Embeddings V2"]
+        end
+    end
+
+    Browser -->|"1. HTTP :80 (Public Internet)"| IGW
+    IGW -->|"Forward to ALB"| ALB
+    Laptop -->|"2. HTTPS/TLS (Public Internet — CLI/STS/Bedrock/ECR)"| BedrockKB
+    Laptop -->|"2. HTTPS/TLS (Public Internet)"| ECR
+
+    ALB -->|"3. Private VPC IP (:7860)"| ECS_A
+    ALB -->|"3. Private VPC IP (:7860)"| ECS_B
+    ECS_A -->|"4. Link-Local STS Task Role (Private Internal)"| STS
+    ECS_B -->|"4. Link-Local STS Task Role (Private Internal)"| STS
+    BedrockKB -->|"7. Ingestion Sync & Reads (AWS Internal)"| S3
+    BedrockKB -->|"7. Chunk Embeddings (AWS Internal)"| Titan
+
+    ECS_A -->|"5/6. Private Route 0.0.0.0/0"| NAT
+    ECS_B -->|"5/6. Private Route 0.0.0.0/0 (cross-AZ to 1a)"| NAT
+    NAT -->|"TLS over AWS Backbone via IGW"| IGW
+    IGW -.->|"5. AWS Backbone — retrieve (TLS)"| BedrockKB
+    IGW -.->|"5. AWS Backbone — converse (TLS)"| BedrockLLM
+    IGW -.->|"6. AWS Backbone — image pull (TLS)"| ECR
+    IGW -.->|"6. AWS Backbone — PutLogEvents (TLS)"| CW
+
+    classDef external fill:#fdecea,stroke:#c62828,stroke-width:2px,color:#7f0000
+    classDef vpcPriv fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#1b5e20
+    classDef vpcPub fill:#fff8e1,stroke:#ef6c00,stroke-width:2px,color:#e65100
+    classDef awsSvc fill:#e3f2fd,stroke:#1565c0,stroke-width:2px,color:#0d47a1
+
+    class Browser,Laptop external
+    class ECS_A,ECS_B vpcPriv
+    class ALB,NAT,IGW vpcPub
+    class STS,BedrockKB,BedrockLLM,ECR,CW,S3,Titan awsSvc
+```
+
+| # | Communication Hop | Route Taken in Current Sandbox | Leaves AWS / Touches Public ISPs? |
+| :--- | :--- | :--- | :--- |
+| **1** | **User Browser $\rightarrow$ ALB (`:80`)** | Home ISP $\rightarrow$ Public Internet $\rightarrow$ IGW $\rightarrow$ ALB (Public Subnets) | **Yes — Public Internet** (restricted to `allowed_cidr`) |
+| **2** | **Local Laptop (`terraform`, `aws`, PyCharm, `pytest`) $\rightarrow$ AWS APIs** | Home ISP $\rightarrow$ Public Internet (HTTPS/TLS) $\rightarrow$ AWS `us-east-1` endpoints | **Yes — Public Internet** |
+| **3** | **ALB (Public Subnets) $\rightarrow$ ECS Fargate Tasks (`:7860`)** | VPC internal private IPs (`10.40.1/2.x` $\rightarrow$ `10.40.11/12.x`) | **No — 100% Private VPC** |
+| **4** | **ECS Fargate Task $\rightarrow$ STS Task Role Credentials** | Link-local metadata (`169.254.170.2`) $\rightarrow$ AWS IAM/STS control plane | **No — 100% AWS Internal** |
+| **5** | **ECS Fargate Task $\rightarrow$ Bedrock (`retrieve` & `converse`)** | Private Subnet $\rightarrow$ NAT Gateway (`us-east-1a`) $\rightarrow$ IGW $\rightarrow$ AWS `us-east-1` public endpoint IP | **No — Stays on AWS Backbone** (TLS, never exits AWS to public ISPs) |
+| **6** | **ECS Fargate Agent $\rightarrow$ ECR Pull & CloudWatch Logs** | Private Subnet $\rightarrow$ NAT Gateway (`us-east-1a`) $\rightarrow$ IGW $\rightarrow$ AWS `us-east-1` public endpoint IP | **No — Stays on AWS Backbone** (TLS, never exits AWS to public ISPs) |
+| **7** | **Bedrock KB Service $\rightarrow$ S3 Bucket & Titan Embeddings V2** | Direct AWS managed service-to-service inside `us-east-1` | **No — 100% AWS Internal** (never touches your VPC) |
+
+> **Strict Private-IP Production Upgrade (Zero NAT/IGW for AWS APIs):** To keep Hops #5 and #6 strictly on private `10.40.x.x` VPC IPs without traversing the NAT Gateway or IGW (and remove the single-AZ NAT dependency), add **AWS PrivateLink VPC Interface Endpoints** (`bedrock-runtime`, `bedrock-agent-runtime`, `ecr.api`, `ecr.dkr`, `logs`) plus a free **S3 Gateway Endpoint** (`com.amazonaws.us-east-1.s3`).
 
 ---
 

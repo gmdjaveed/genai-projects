@@ -1,8 +1,8 @@
 # Terraform, AWS Bedrock & Cygwin — Troubleshooting & Lessons Learned (`04_handbook_rag_aws_workload`)
 
 > **Project Context:** `04_handbook_rag_aws_workload` (Northstar Cloud Employee Handbook RAG on Amazon ECS Fargate + ALB + Amazon Bedrock)  
-> **Purpose:** Real-world issues encountered and resolved while building, validating, and provisioning Steps 2–3 of this workload—documented with exact symptoms, root causes, and copy-pasteable fixes so anyone reproducing this project can resolve them quickly.  
-> **Related Guides:** See [`../infra/README.md`](../infra/README.md) for the step-by-step execution runbook and [`iam_roles_permissions_confused_deputy_guide.md`](./iam_roles_permissions_confused_deputy_guide.md) for IAM role diagrams.
+> **Purpose:** Real-world issues encountered and resolved while building, validating, provisioning, and scaling Steps 2–6 of this workload—documented with exact symptoms, root causes, and copy-pasteable fixes so anyone reproducing this project can resolve them quickly.  
+> **Related Guides:** See [`../README.md`](../README.md) and [`../infra/README.md`](../infra/README.md) for the step-by-step execution runbooks and [`iam_roles_permissions_confused_deputy_guide.md`](./iam_roles_permissions_confused_deputy_guide.md) for IAM role diagrams.
 
 ---
 
@@ -19,6 +19,7 @@
 | 7 | **Networking / `tfvars`** | Using `ipconfig` private LAN IP (`192.168.x.x`) instead of public ISP IP for ALB `allowed_cidr` |
 | 8 | **IAM & Dependencies** | Avoiding Terraform dependency cycles while hardening `kb_service` & `workload` roles |
 | 9 | **Cygwin / Windows CLI** | Windows `\r` (CRLF) in `$(aws ...)` variables, binary `tfplan`, `[root]` in `terraform graph`, and `Ctrl+C` prompts |
+| 10 | **Multi-AZ ALB / Gradio** | `HTTPException: 404` in `gradio/routes.py` (`sse_stream`) when scaling ECS to `desired_count = 2` without ALB sticky sessions |
 
 ---
 
@@ -234,3 +235,37 @@ In `infra/iam.tf`:
 * `terraform state list` shows every resource already created and saved in state.
 * `terraform plan -var-file="terraform.tfvars" | grep "will be created"` shows only the remaining resources still pending.
 * `terraform apply tfplan 2>&1 | tee apply.log` (or `terraform apply -json tfplan > apply.jsonl`) captures full progress and timestamps when debugging.
+
+---
+
+## 10. Multi-AZ ECS (`desired_count = 2`): Gradio `sse_stream` 404 Without ALB Sticky Sessions
+
+### Symptom
+With `desired_count = 2` (one healthy task in `us-east-1a` and one in `us-east-1b`), `curl` HTTP checks return `200`, but submitting a question in the Gradio UI appears to silently refresh with no answer. CloudWatch Logs show **two different task streams firing milliseconds apart** for the same click:
+* Task A logs `INFO app.rag_service - Retrieving chunks from KB ...` + `Generating grounded answer ...`
+* Task B logs:
+  ```text
+  File ".../gradio/routes.py", line 1867, in sse_stream
+      raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+  ```
+
+### Root Cause
+Gradio splits every button click into two HTTP requests—`POST /gradio_api/queue/join` (creates an in-memory session entry in container RAM) and `GET /gradio_api/queue/data` (`sse_stream` to read the streamed result). Under default ALB round-robin without sticky sessions, those two requests can hit **different** Fargate tasks across AZs; the second container has no record of the `session_hash` and returns `404`.
+
+### Resolution
+Enable **`lb_cookie` sticky sessions** on `aws_lb_target_group.app` in `infra/alb_network.tf` and apply in place (no Docker rebuild required):
+
+```hcl
+stickiness {
+  type            = "lb_cookie"
+  cookie_duration = 3600
+  enabled         = true
+}
+```
+
+```bash
+terraform apply -var-file="terraform.tfvars" -var="desired_count=2"
+```
+
+* Each browser session receives an `AWSALB` cookie keeping `queue/join` and `sse_stream` pinned to the same container.
+* To verify traffic hits the other AZ task, open a separate browser (e.g., Edge/Firefox) or delete `AWSALB`/`AWSALBCORS` cookies in DevTools (`F12` → **Application → Cookies**) and refresh.
