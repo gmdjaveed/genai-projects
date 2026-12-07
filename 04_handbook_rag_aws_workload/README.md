@@ -144,7 +144,7 @@ Press `Ctrl+C` in the terminal to stop the local Gradio server when finished.
 
 ## 3. Automated Testing & Nova Lite LLM-as-a-Judge (Step 5)
 
-*(Test files under `tests/` are added in Step 5.)*
+Make sure `requirements.txt` (including `pytest`) is installed in `../.venv` first (§0):
 
 ```bash
 cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload
@@ -156,21 +156,32 @@ unset AWS_PROFILE
 # 2. Live AWS integration tests (uses northstar-04-workload via .env)
 ../.venv/Scripts/python.exe -m pytest -m integration -v
 
-# 3. LLM-as-a-Judge evaluation (Nova Lite grading Nova Micro answers)
+# 3. LLM-as-a-Judge evaluation (Nova Lite grading Nova Micro answers across 12 golden cases)
 ../.venv/Scripts/python.exe tests/eval_judge.py
+# Optional quick 3-case smoke run or JSON report export:
+# ../.venv/Scripts/python.exe tests/eval_judge.py --limit 3
+# ../.venv/Scripts/python.exe tests/eval_judge.py --output eval_report.json
 ```
 
 ---
 
 ## 4. Containerize, Deploy to ECS Fargate & Zero-Cost Teardown (Step 6)
 
-*(Container files `Dockerfile` and `.dockerignore` are added in Step 6.)*
-
 ### 4.1 Build & Smoke-Test Docker Image Locally
+Ensure **Docker Desktop** is running, then build for `linux/amd64` (matching `cpu_architecture = "X86_64"` in `infra/ecs_fargate.tf`):
 ```bash
 cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload
-docker build -t northstar-handbook-04 .
+
+# Build the zero-secret container image
+docker build --platform linux/amd64 -t northstar-handbook-04:latest .
+
+# Quick local container boot & HTTP 200 smoke test (no AWS secrets baked in)
+docker run --rm -p 7860:7860 \
+  -e AWS_REGION=us-east-1 \
+  -e BEDROCK_KB_ID=<KNOWLEDGE_BASE_ID> \
+  northstar-handbook-04:latest
 ```
+Open `http://127.0.0.1:7860` to verify the containerized Gradio UI boots cleanly and displays **`Auth: Default AWS Credential Chain (IAM Task Role)`**, then press `Ctrl+C` to stop the container.
 
 ### 4.2 Push Image to Amazon ECR (`admin` Profile)
 ```bash
@@ -183,24 +194,45 @@ docker push <ECR_REPO_URL>:latest
 ```
 
 ### 4.3 Scale ECS Fargate Service to 1 Task & Verify Cloud Deployment
+First verify your current public IP still matches `allowed_cidr` in `infra/terraform.tfvars` (otherwise the ALB Security Group will block your browser):
 ```bash
 cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload/infra
 export AWS_PROFILE=admin
+echo "Current IP: $(curl -s https://checkip.amazonaws.com)/32" && grep allowed_cidr terraform.tfvars
+
+# Scale ECS service from 0 to 1 running Fargate task
 terraform apply -var-file="terraform.tfvars" -var="desired_count=1"
 ```
-1. Open `alb_url` from `terraform output` (`http://<ALB_DNS_NAME>`) in your browser and test queries.
-2. Confirm the header shows **`Auth: Default AWS Credential Chain (IAM Task Role)`** (no `AWS_PROFILE` inside the container).
-3. Inspect CloudWatch Logs (`/ecs/northstar-handbook-04`) to confirm clean startup and Bedrock calls.
+
+Wait ~60–90 seconds for Fargate to pull the ECR image and pass the ALB `/` HTTP 200 health check, then check service status and CloudWatch Logs:
+```bash
+# Check running task count & deployment events
+aws ecs describe-services \
+  --cluster northstar-handbook-04-cluster \
+  --services northstar-handbook-04-service \
+  --region us-east-1 \
+  --profile admin \
+  --query 'services[0].{desired:desiredCount,running:runningCount,pending:pendingCount,events:events[0:5].message}'
+
+# Tail live container logs from CloudWatch
+aws logs tail /ecs/northstar-handbook-04 --since 10m --region us-east-1 --profile admin
+```
+
+Open `alb_url` from `terraform output` (`http://<ALB_DNS_NAME>`) in your browser and verify:
+1. Header displays **`Auth: Default AWS Credential Chain (IAM Task Role)`** (no `AWS_PROFILE` or `.env` inside the container).
+2. Covered question (e.g., `"What is the PTO carryover policy?"`) returns a grounded answer with `[1]`, `[2]` citations.
+3. Out-of-scope question (`"Does Northstar Cloud offer 401(k) matching?"`) abstains cleanly.
+4. CloudWatch Logs (`/ecs/northstar-handbook-04`) show `Retrieving chunks from KB ...` and `Generating grounded answer with model amazon.nova-micro-v1:0`.
 
 ### 4.4 Zero-Cost Teardown (`terraform destroy`)
-> **Cost Reminder:** NAT Gateway (~\$0.045/hr), ALB (~\$0.0225/hr), and running Fargate tasks incur hourly charges while active. Run teardown as soon as testing is complete.
+> **Cost Reminder:** NAT Gateway (~$0.045/hr), ALB (~$0.0225/hr), and running Fargate tasks (~$0.025/hr) incur hourly charges while active. Run teardown as soon as cloud verification is complete.
 
 ```bash
 cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload/infra
 export AWS_PROFILE=admin
 terraform destroy -var-file="terraform.tfvars"
 ```
-Verify in the AWS Console/CLI that the ECS service, ECR repo, Bedrock KB, S3 bucket, ALB, NAT Gateway, and `04` IAM roles are removed.
+Confirm in the AWS Console (or CLI) that the ECS service/cluster, ECR repo, Bedrock KB, S3 bucket, ALB, NAT Gateway, EIP, and `04` IAM roles are all removed so ongoing charges return to **$0**.
 
 ---
 

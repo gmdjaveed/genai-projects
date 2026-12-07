@@ -1,0 +1,137 @@
+[
+  {
+    "id": "pto_accrual",
+    "category": "covered_single_doc",
+    "should_abstain": false,
+    "question": "How many PTO days do full-time employees accrue in years 1-2 vs starting in year 3?",
+    "expected_facts": [
+      "15 PTO days per year during years 1-2",
+      "20 PTO days per year starting in year 3",
+      "Accrues evenly on a monthly basis from the start date"
+    ],
+    "expected_sources": ["01_pto_and_leave.md"]
+  },
+  {
+    "id": "pto_carryover",
+    "category": "covered_single_doc",
+    "should_abstain": false,
+    "question": "How many unused PTO days can carry over into the next year, and when do they expire?",
+    "expected_facts": [
+      "Up to 5 unused PTO days may carry over into Q1 of the next calendar year",
+      "Carried-over PTO days expire on March 31 if not used"
+    ],
+    "expected_sources": ["01_pto_and_leave.md"]
+  },
+  {
+    "id": "parental_bereavement",
+    "category": "covered_single_doc",
+    "should_abstain": false,
+    "question": "How much paid parental leave and bereavement leave does Northstar Cloud provide?",
+    "expected_facts": [
+      "Up to 12 weeks of paid parental leave for eligible full-time parents",
+      "Up to 5 paid days of bereavement leave for immediate family",
+      "Up to 2 paid days of bereavement leave for extended family"
+    ],
+    "expected_sources": ["01_pto_and_leave.md"]
+  },
+  {
+    "id": "hybrid_schedule_core_hours",
+    "category": "covered_single_doc",
+    "should_abstain": false,
+    "question": "What is the standard hybrid schedule and what are the core collaboration hours?",
+    "expected_facts": [
+      "3 days in-office (Tuesday, Wednesday, Thursday) and 2 days remote",
+      "Core collaboration hours are 10:00 AM to 3:00 PM local time"
+    ],
+    "expected_sources": ["02_remote_and_hybrid_work.md"]
+  },
+  {
+    "id": "home_office_stipend",
+    "category": "covered_single_doc",
+    "should_abstain": false,
+    "question": "How much is the home office setup stipend, and can it be used for monthly internet bills?",
+    "expected_facts": [
+      "One-time $500 home office setup stipend for newly hired full-time employees during their first 90 days",
+      "Recurring monthly internet bills are not covered"
+    ],
+    "expected_sources": ["02_remote_and_hybrid_work.md"]
+  },
+  {
+    "id": "expense_deadlines_receipts",
+    "category": "covered_single_doc",
+    "should_abstain": false,
+    "question": "How soon must expense reports be submitted and when are itemized receipts required?",
+    "expected_facts": [
+      "Expense reports must be submitted within 30 calendar days of incurring the expense",
+      "Itemized receipts are required for any expense of $25 or more"
+    ],
+    "expected_sources": ["03_expenses_and_travel.md"]
+  },
+  {
+    "id": "travel_meals_flights",
+    "category": "covered_single_doc",
+    "should_abstain": false,
+    "question": "What is the daily meal limit during business travel, and what flight class is standard for short flights?",
+    "expected_facts": [
+      "Daily meal allowance up to $75 per day total including tax and tip",
+      "Economy class is standard for flights under 6 hours"
+    ],
+    "expected_sources": ["03_expenses_and_travel.md"]
+  },
+  {
+    "id": "it_security_lost_laptop_ai",
+    "category": "covered_single_doc",
+    "should_abstain": false,
+    "question": "How quickly must a lost or stolen laptop be reported, and can confidential code be pasted into public AI tools?",
+    "expected_facts": [
+      "Lost or stolen laptops must be reported to IT Security immediately within 2 hours of discovery",
+      "Confidential company code, customer data, and internal documents must not be pasted into unapproved public AI tools"
+    ],
+    "expected_sources": ["04_it_security_and_equipment.md"]
+  },
+  {
+    "id": "multi_doc_new_hire_setup",
+    "category": "multi_doc_synthesis",
+    "should_abstain": false,
+    "question": "What equipment, home office stipend, and mandatory device security controls apply to a newly hired full-time employee?",
+    "expected_facts": [
+      "Company-managed laptop issued upon onboarding",
+      "One-time $500 home office setup stipend during the first 90 days",
+      "Multi-factor authentication (MFA) and full-disk encryption are mandatory on all company devices"
+    ],
+    "expected_sources": [
+      "02_remote_and_hybrid_work.md",
+      "04_it_security_and_equipment.md"
+    ]
+  },
+  {
+    "id": "oos_401k_pet_insurance",
+    "category": "out_of_scope",
+    "should_abstain": true,
+    "question": "Does Northstar Cloud offer 401(k) matching or pet insurance?",
+    "expected_facts": [
+      "Must clearly state that 401(k) matching and pet insurance are not found in the handbook"
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "oos_tuition_stock_options",
+    "category": "out_of_scope",
+    "should_abstain": true,
+    "question": "What is Northstar Cloud's annual tuition reimbursement budget and equity vesting schedule?",
+    "expected_facts": [
+      "Must clearly state that tuition reimbursement and equity/stock vesting are not found in the handbook"
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "oos_commuter_gym",
+    "category": "out_of_scope",
+    "should_abstain": true,
+    "question": "Does the company reimburse monthly gym memberships or commuter rail passes?",
+    "expected_facts": [
+      "Must clearly state that gym memberships and commuter rail subsidies are not found in the handbook"
+    ],
+    "expected_sources": []
+  }
+]
