@@ -3,6 +3,8 @@
 ## 1. Objective & Scope
 Evolve **`03_handbook_rag_bedrock`** (Northstar Cloud Employee Handbook RAG) into a production-structured, cloud-deployable AWS workload project (**`04_handbook_rag_aws_workload`**) inside `genai-projects`.
 
+> **Hands-on CLI Runbook:** For copy-pasteable commands covering every step (including Cygwin/PyCharm setup, `unset AWS_PROFILE`, testing, Docker/ECR, and teardown), see [`README.md`](README.md).
+
 ### Core Engineering Goals
 * **Dedicated Workload Identity (Zero Human Group Keys):** Segregate administrative infrastructure provisioning (`admin` role/profile) from runtime application permissions (`northstar-handbook-04-workload-role` assumed via temporary STS credentials locally in PyCharm and attached directly as an ECS Task Role in AWS).
 * **Idempotent Infrastructure as Code (Terraform):** Provision an entirely isolated set of `04_*` AWS resources (S3 bucket, Bedrock Knowledge Base with Titan Text Embeddings V2, IAM roles/policies, ECR repository, CloudWatch logs, and Amazon ECS on Fargate) using centralized variables/placeholders—plus an explicit **`terraform destroy`** teardown workflow to eliminate ongoing cloud costs when not actively testing.
@@ -39,7 +41,8 @@ genai-projects/
     │   ├── terraform.tfvars.example    # Template values (<AWS_ACCOUNT_ID>, region, prefix)
     │   ├── iam.tf                      # Workload role, ECS execution role, KB service role
     │   ├── storage_kb.tf               # S3 bucket, handbook objects, Bedrock KB & data source
-    │   ├── ecs_fargate.tf              # ECR repo, VPC/networking, CloudWatch, ECS Cluster/Task/Service
+    │   ├── alb_network.tf              # VPC, public/private subnets, NAT Gateway, SGs & ALB
+    │   ├── ecs_fargate.tf              # ECR repo, CloudWatch, ECS Cluster/Task/Service
     │   └── outputs.tf                  # KB ID, S3 bucket, ECR URL, Role ARNs, Service endpoint
     └── tests/
         ├── conftest.py
@@ -70,37 +73,45 @@ genai-projects/
   * Modular, idempotent Terraform files inside `04_handbook_rag_aws_workload/infra/`:
     * `variables.tf` & `terraform.tfvars.example`: Centralized placeholders (`aws_region = "us-east-1"`, `project_prefix = "northstar-handbook-04"`, `aws_account_id = "<AWS_ACCOUNT_ID>"`, `foundation_model_id = "amazon.nova-micro-v1:0"`, `embedding_model_id = "amazon.titan-embed-text-v2:0"`).
     * `iam.tf`:
-      * `northstar-handbook-04-workload-role` (ECS Task Role + optional local `sts:AssumeRole` trust for developer role-chaining) with least-privilege `bedrock:Retrieve` on the new `04_*` KB ARN and `bedrock:InvokeModel` on Nova Micro.
+      * `northstar-handbook-04-workload-role` (ECS Task Role + optional local `sts:AssumeRole` trust for developer role-chaining) with least-privilege `bedrock:Retrieve` on the new `04_*` KB ARN and `bedrock:InvokeModel` on Nova Micro & Nova Lite.
       * `northstar-handbook-04-ecs-execution-role` (for ECS agent image pulls and CloudWatch log delivery).
       * `northstar-handbook-04-kb-service-role` (for Bedrock KB S3 read + Titan embedding invocation).
     * `storage_kb.tf`: Dedicated S3 bucket (`force_destroy = true` for clean teardown), uploaded handbook `.md` files, new Bedrock Knowledge Base, and data source.
-    * `ecs_fargate.tf`: Amazon ECR repository, CloudWatch Log Group, ECS Cluster, Fargate Task Definition, Security Group, and ECS Service.
-    * `outputs.tf`: Outputs new `knowledge_base_id`, `data_source_id`, `s3_bucket_name`, `workload_role_arn`, and `ecr_repository_url`.
-* **Verification Checkpoint:** Run `terraform init`, `terraform validate`, and `terraform plan` using the `admin` AWS profile to confirm zero syntax errors and clean resource diffs.
+    * `alb_network.tf` & `ecs_fargate.tf`: Dedicated VPC/ALB, Amazon ECR repository, CloudWatch Log Group, ECS Cluster, Fargate Task Definition, Security Groups, and ECS Service.
+    * `outputs.tf`: Outputs new `knowledge_base_id`, `data_source_id`, `s3_bucket_name`, `workload_role_arn`, `ecr_repository_url`, and `alb_url`.
+* **Verification Checkpoint:** Run `terraform init`, `terraform fmt -check -diff`, `terraform validate`, and `terraform plan -var-file="terraform.tfvars" -out=tfplan` using the `admin` AWS profile to confirm zero syntax errors and clean resource diffs (see [`infra/README.md`](infra/README.md)).
 
 ---
 
 ### Step 3 — Provision New Cloud Resources & Sync Knowledge Base (via `admin` Profile)
-* **Actions:**
+* **Actions (full commands in [`README.md` §1](README.md#1-provision-aws-infrastructure--sync-knowledge-base-steps-23) and [`infra/README.md`](infra/README.md)):**
   1. Copy `terraform.tfvars.example` to `terraform.tfvars` (gitignored) and populate your account/project values.
-  2. Verify active CLI identity is your `admin` profile (`aws sts get-caller-identity --profile admin`).
-  3. Run `terraform apply` to create the isolated `04_*` IAM roles, S3 bucket, Bedrock Knowledge Base, ECR repo, and ECS cluster.
-  4. Re-run `terraform apply` once to verify **idempotency** (`No changes. Your infrastructure matches the configuration.`).
+  2. Verify active CLI identity is your `admin` profile (`export AWS_PROFILE=admin && aws sts get-caller-identity`).
+  3. Run `terraform plan -var-file="terraform.tfvars" -out=tfplan && terraform apply tfplan && rm -f tfplan` to create the isolated `04_*` IAM roles, S3 bucket, Bedrock Knowledge Base, VPC/ALB, ECR repo, and ECS cluster.
+  4. Re-run `terraform plan -var-file="terraform.tfvars"` once to verify **idempotency** (`No changes. Your infrastructure matches the configuration.`).
   5. Trigger and verify the Bedrock Knowledge Base data source ingestion sync (`aws bedrock-agent start-ingestion-job ...`) until status is `COMPLETE`.
-* **Verification Checkpoint:** Capture Terraform outputs (`<NEW_KB_ID>`, `<WORKLOAD_ROLE_ARN>`, `<ECR_REPO_URL>`) and confirm a console/CLI `retrieve` call returns chunks from the new `04_*` Knowledge Base.
+* **Verification Checkpoint:** Capture `terraform output` (`<KNOWLEDGE_BASE_ID>`, `<DATA_SOURCE_ID>`, `<WORKLOAD_ROLE_ARN>`, `<ECR_REPO_URL>`) and confirm `aws bedrock-agent-runtime retrieve ...` returns chunks from `handbook/01_pto_and_leave.md`.
 
 ---
 
 ### Step 4 — Refactor Application Code & Test Locally in PyCharm
 * **Deliverables:**
   * Split `03_handbook_rag_bedrock/app.py` into clean, testable layers under `04_handbook_rag_aws_workload/app/`:
-    * `config.py`: Reads `AWS_REGION`, `BEDROCK_KB_ID`, `BEDROCK_MODEL_ID`, `BEDROCK_NUM_RESULTS`, `APP_HOST` (default `127.0.0.1` locally, overridden to `0.0.0.0` in ECS), and `APP_PORT` (`7860`).
+    * `config.py`: Reads `AWS_REGION`, `AWS_PROFILE`, `BEDROCK_KB_ID`, `BEDROCK_MODEL_ID`, `BEDROCK_JUDGE_MODEL_ID`, `BEDROCK_NUM_RESULTS`, `APP_HOST` (default `127.0.0.1` locally, overridden to `0.0.0.0` in ECS), and `APP_PORT` (`7860`).
     * `rag_service.py`: Pure Python functions (`retrieve_chunks`, `answer_with_citations`, `format_chunks_markdown`) decoupled from Gradio so both UI and `pytest` call the exact same business logic.
     * `ui.py`: Gradio UI entrypoint launching on `APP_HOST:APP_PORT`.
-* **Local Role-Based Auth Verification in PyCharm:**
-  * Configure a local AWS CLI role-assumption profile (`role_arn = <WORKLOAD_ROLE_ARN>`) so PyCharm runs under temporary STS credentials for `northstar-handbook-04-workload-role` rather than long-term human group keys.
-  * Test both **Retrieved Chunks Only** and **Answer + Citations** modes locally in PyCharm.
-* **Verification Checkpoint:** Local Gradio UI answers covered handbook questions with accurate `[1]`, `[2]` citations and cleanly abstains on out-of-scope questions (e.g., 401(k) matching, pet insurance).
+  * `requirements.txt`, `.env.example` (template), and local gitignored `.env`.
+* **How to Run & Verify Locally (full commands in [`README.md` §2](README.md#2-configure-local-sts-auth--run-the-app-locally-step-4)):**
+  1. Add `[profile northstar-04-workload]` (`source_profile = genai-dev`, `role_arn = arn:aws:iam::<AWS_ACCOUNT_ID>:role/northstar-handbook-04-workload-role`, `region = us-east-1`) to `~/.aws/config` and confirm `aws sts get-caller-identity --profile northstar-04-workload` returns `assumed-role/northstar-handbook-04-workload-role/...`.
+  2. Copy `.env.example` → `.env` and set `BEDROCK_KB_ID=<KNOWLEDGE_BASE_ID>`.
+  3. Launch locally (important: `unset AWS_PROFILE` first if `admin` was exported in the same shell, since OS env vars take precedence over `.env`):
+     ```bash
+     cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload
+     unset AWS_PROFILE
+     ../.venv/Scripts/python.exe -m app.ui
+     ```
+  4. Open `http://127.0.0.1:7860` and verify header (`Auth: Profile northstar-04-workload`), **Retrieved Chunks Only**, **Answer + Citations**, and out-of-scope abstention (e.g., 401(k) matching, pet insurance).
+* **Verification Checkpoint:** Local Gradio UI answers covered handbook questions with accurate `[1]`, `[2]` citations and cleanly abstains on out-of-scope questions.
 
 ---
 
@@ -112,17 +123,21 @@ genai-projects/
     1. **Groundedness / Faithfulness** (1–5)
     2. **Citation Accuracy** (1–5)
     3. **Abstention Accuracy** (pass/fail on out-of-scope questions)
+* **How to Run (see [`README.md` §3](README.md#3-automated-testing--nova-lite-llm-as-a-judge-step-5)):**
+  * Offline unit tests: `../.venv/Scripts/python.exe -m pytest -m "not integration" -v`
+  * Live AWS integration tests: `unset AWS_PROFILE && ../.venv/Scripts/python.exe -m pytest -m integration -v`
+  * Nova Lite judge run: `unset AWS_PROFILE && ../.venv/Scripts/python.exe tests/eval_judge.py`
 * **Verification Checkpoint:** `pytest -m "not integration"` passes offline in <2 seconds; `pytest -m integration` and `python tests/eval_judge.py` pass against AWS with recorded judge scores.
 
 ---
 
 ### Step 6 — Containerize, Deploy to ECS Fargate & Practice Zero-Cost Teardown
-* **Actions:**
+* **Actions (full commands in [`README.md` §4](README.md#4-containerize-deploy-to-ecs-fargate--zero-cost-teardown-step-6)):**
   1. Build the Docker image locally (`docker build -t northstar-handbook-04 .`) and smoke-test the container locally on port `7860`.
   2. Authenticate Docker to Amazon ECR (using `admin` profile), tag, and push the image to `<ECR_REPO_URL>:latest`.
-  3. Update/start the ECS Fargate service (`desired_count = 1`) via Terraform so the task launches with **`northstar-handbook-04-workload-role`** attached as its **Task Role** (no `AWS_PROFILE` or `.env` secrets inside the container).
-  4. Open the running ECS Fargate endpoint in your browser, test queries, and inspect **CloudWatch Logs** (`/ecs/northstar-handbook-04`) to confirm clean execution under the workload role.
-  5. **Teardown Practice (`terraform destroy`):** Once testing is complete, run `terraform destroy` (via `admin` profile) and verify in the AWS Console/CLI that the ECS service, ECR images, Bedrock Knowledge Base, S3 bucket, and IAM roles are removed so ongoing charges return to **$0**.
+  3. Update/start the ECS Fargate service (`terraform apply -var-file="terraform.tfvars" -var="desired_count=1"`) so the task launches with **`northstar-handbook-04-workload-role`** attached as its **Task Role** (no `AWS_PROFILE` or `.env` secrets inside the container).
+  4. Open the running ECS Fargate endpoint (`alb_url`) in your browser, test queries, and inspect **CloudWatch Logs** (`/ecs/northstar-handbook-04`) to confirm clean execution under the workload role.
+  5. **Teardown Practice (`terraform destroy`):** Once testing is complete, run `terraform destroy -var-file="terraform.tfvars"` (via `admin` profile) and verify in the AWS Console/CLI that the ECS service, ECR images, Bedrock Knowledge Base, S3 bucket, ALB, NAT Gateway, and IAM roles are removed so ongoing charges return to **$0**.
 * **Verification Checkpoint:** End-to-end cloud test succeeds on ECS Fargate, followed by a clean `terraform destroy` with zero orphaned billable resources.
 
 ---

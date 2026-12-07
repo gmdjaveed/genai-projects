@@ -1,0 +1,218 @@
+# Northstar Cloud Handbook Assistant — Standalone Runbook (`04_handbook_rag_aws_workload`)
+
+> **Region:** `us-east-1` · **IaC Identity:** `admin` (non-root) · **Runtime Identity:** `northstar-handbook-04-workload-role` (STS locally / ECS Task Role in AWS)
+
+This runbook contains every command needed to provision, configure, run, test, deploy, and tear down **`04_handbook_rag_aws_workload`** from start to finish without needing an AI assistant. All shell examples use **Cygwin / Git Bash** syntax on Windows.
+
+---
+
+## 0. Prerequisites
+
+* **Python 3.13** virtual environment at repo root (`../.venv`) with packages installed:
+  ```bash
+  cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload
+  ../.venv/Scripts/python.exe -m pip install -r requirements.txt
+  ```
+* **AWS CLI v2** configured with:
+  * `admin` — non-root IAM admin profile (used **only** for Terraform, ECR push, and KB sync)
+  * `genai-dev` — developer user (`genai-local-dev`) permitted to call `sts:AssumeRole` on `northstar-handbook-04-workload-role`
+* **Terraform >= 1.6.0** (see [`documents/terraform_windows_setup_and_cli_guide.md`](documents/terraform_windows_setup_and_cli_guide.md))
+* **Docker Desktop** (required for Step 6 container build and ECR push)
+
+---
+
+## 1. Provision AWS Infrastructure & Sync Knowledge Base (Steps 2–3)
+
+> Full Terraform file map and `tfplan` details: [`infra/README.md`](infra/README.md)  
+> Common IAM/Bedrock/Cygwin issues & fixes: [`documents/terraform_bedrock_troubleshooting_lessons_learned.md`](documents/terraform_bedrock_troubleshooting_lessons_learned.md)
+
+### 1.1 Prepare `infra/terraform.tfvars` (Gitignored)
+```bash
+cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload/infra
+cp terraform.tfvars.example terraform.tfvars
+```
+Edit `infra/terraform.tfvars` and set:
+* `aws_account_id` = `"<AWS_ACCOUNT_ID>"`
+* `allowed_cidr` = `"<YOUR_PUBLIC_IP>/32"` (check via `curl -s https://checkip.amazonaws.com`)
+* `workload_assume_role_principals` = `["arn:aws:iam::<AWS_ACCOUNT_ID>:user/genai-local-dev"]`
+
+### 1.2 Plan, Apply & Verify Idempotency (`admin` Profile)
+```bash
+export AWS_PROFILE=admin
+aws sts get-caller-identity          # Confirm non-root admin identity
+
+terraform init
+terraform fmt -check -diff
+terraform validate
+terraform plan -var-file="terraform.tfvars" -out=tfplan
+terraform show tfplan                # Optional: inspect binary plan before apply
+terraform apply tfplan
+rm -f tfplan
+
+# Verify idempotency (expect: No changes. Your infrastructure matches the configuration.)
+terraform plan -var-file="terraform.tfvars"
+
+# Capture handoff values (knowledge_base_id, data_source_id, workload_role_arn, ecr_repository_url, alb_url)
+terraform output
+```
+> **Note (IAM Propagation):** If `aws_bedrockagent_knowledge_base.handbook` fails on the very first apply with `Unable to verify the specified embedding model`, wait 15 seconds and re-run `terraform plan -var-file="terraform.tfvars" -out=tfplan && terraform apply tfplan`.
+
+### 1.3 Trigger & Verify Knowledge Base Ingestion Sync
+Replace `<KNOWLEDGE_BASE_ID>` and `<DATA_SOURCE_ID>` with values from `terraform output`:
+```bash
+# Start ingestion job
+aws bedrock-agent start-ingestion-job \
+  --knowledge-base-id <KNOWLEDGE_BASE_ID> \
+  --data-source-id <DATA_SOURCE_ID> \
+  --region us-east-1 \
+  --profile admin
+
+# Check status until COMPLETE (note: strip \r with tr -d '\r' if capturing Windows aws.exe output in Cygwin)
+aws bedrock-agent list-ingestion-jobs \
+  --knowledge-base-id <KNOWLEDGE_BASE_ID> \
+  --data-source-id <DATA_SOURCE_ID> \
+  --region us-east-1 \
+  --profile admin \
+  --query 'ingestionJobSummaries[0].{id:ingestionJobId,status:status,stats:statistics}'
+```
+
+### 1.4 Smoke-Test Live Retrieval via CLI
+```bash
+aws bedrock-agent-runtime retrieve \
+  --knowledge-base-id <KNOWLEDGE_BASE_ID> \
+  --retrieval-query '{"text":"What is the PTO carryover policy?"}' \
+  --region us-east-1 \
+  --profile admin \
+  --query 'retrievalResults[].{score:score,source:location.s3Location.uri,snippet:content.text}'
+```
+Confirm results return passages from `handbook/01_pto_and_leave.md`.
+
+---
+
+## 2. Configure Local STS Auth & Run the App Locally (Step 4)
+
+### 2.1 Configure Temporary STS Role-Assumption Profile (`~/.aws/config`)
+Append the workload profile once (uses `genai-dev` to assume the Terraform-created workload role):
+```bash
+cat <<'EOF' >> ~/.aws/config
+
+[profile northstar-04-workload]
+role_arn = arn:aws:iam::<AWS_ACCOUNT_ID>:role/northstar-handbook-04-workload-role
+source_profile = genai-dev
+region = us-east-1
+EOF
+```
+Verify temporary STS assumption works:
+```bash
+aws sts get-caller-identity --profile northstar-04-workload
+```
+**Expected:** `"Arn": "arn:aws:sts::<AWS_ACCOUNT_ID>:assumed-role/northstar-handbook-04-workload-role/..."`.
+
+### 2.2 Create Local `.env` (Gitignored)
+```bash
+cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload
+cp .env.example .env
+```
+Edit `.env` and set `BEDROCK_KB_ID=<KNOWLEDGE_BASE_ID>` (keep `AWS_PROFILE=northstar-04-workload`, `APP_HOST=127.0.0.1`, `APP_PORT=7860`).
+
+### 2.3 Launch Locally (Cygwin or PyCharm)
+> **Important (`override=False`):** `app/config.py` intentionally lets OS/container environment variables override `.env` (required for ECS Fargate). Always run `unset AWS_PROFILE` in a shell where you previously ran `export AWS_PROFILE=admin`, so the app uses `northstar-04-workload` from `.env`.
+
+**Option A — Cygwin:**
+```bash
+cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload
+unset AWS_PROFILE
+../.venv/Scripts/python.exe -m app.ui
+```
+
+**Option B — PyCharm Run Configuration:**
+* **Script / Module:** Module name → `app.ui`
+* **Working directory:** `<REPO_ROOT>\04_handbook_rag_aws_workload`
+* **Python interpreter:** Project `.venv` (`Python 3.13`)
+* **Environment variables:** Ensure `AWS_PROFILE=admin` is **not** set (leave unset so `.env` provides `northstar-04-workload`, or set `AWS_PROFILE=northstar-04-workload` explicitly).
+
+### 2.4 Local UI Verification Checklist (`http://127.0.0.1:7860`)
+1. **Header check:** Confirms `Knowledge Base: <KNOWLEDGE_BASE_ID>`, `Model: amazon.nova-micro-v1:0`, `Auth: Profile northstar-04-workload`.
+2. **Retrieved Chunks Only mode:** Ask `"What is the PTO carryover policy?"` → returns ranked chunks from `01_pto_and_leave.md` with similarity scores.
+3. **Answer + Citations mode:** Ask `"What is the PTO carryover policy?"` and `"What is the hotel and meal limit for business travel?"` → returns grounded answers with `[1]`, `[2]` citations and a `### Sources` section.
+4. **Out-of-scope abstention:** Ask `"Does Northstar Cloud offer 401(k) matching or pet insurance?"` → clearly states the information is not found in the handbook.
+5. **Empty input guard:** Submit an empty/blank box → returns a friendly validation message without calling AWS.
+
+Press `Ctrl+C` in the terminal to stop the local Gradio server when finished.
+
+---
+
+## 3. Automated Testing & Nova Lite LLM-as-a-Judge (Step 5)
+
+*(Test files under `tests/` are added in Step 5.)*
+
+```bash
+cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload
+unset AWS_PROFILE
+
+# 1. Fast offline unit tests (no AWS calls, mocked boto3)
+../.venv/Scripts/python.exe -m pytest -m "not integration" -v
+
+# 2. Live AWS integration tests (uses northstar-04-workload via .env)
+../.venv/Scripts/python.exe -m pytest -m integration -v
+
+# 3. LLM-as-a-Judge evaluation (Nova Lite grading Nova Micro answers)
+../.venv/Scripts/python.exe tests/eval_judge.py
+```
+
+---
+
+## 4. Containerize, Deploy to ECS Fargate & Zero-Cost Teardown (Step 6)
+
+*(Container files `Dockerfile` and `.dockerignore` are added in Step 6.)*
+
+### 4.1 Build & Smoke-Test Docker Image Locally
+```bash
+cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload
+docker build -t northstar-handbook-04 .
+```
+
+### 4.2 Push Image to Amazon ECR (`admin` Profile)
+```bash
+export AWS_PROFILE=admin
+aws ecr get-login-password --region us-east-1 \
+  | docker login --username AWS --password-stdin <AWS_ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
+
+docker tag northstar-handbook-04:latest <ECR_REPO_URL>:latest
+docker push <ECR_REPO_URL>:latest
+```
+
+### 4.3 Scale ECS Fargate Service to 1 Task & Verify Cloud Deployment
+```bash
+cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload/infra
+export AWS_PROFILE=admin
+terraform apply -var-file="terraform.tfvars" -var="desired_count=1"
+```
+1. Open `alb_url` from `terraform output` (`http://<ALB_DNS_NAME>`) in your browser and test queries.
+2. Confirm the header shows **`Auth: Default AWS Credential Chain (IAM Task Role)`** (no `AWS_PROFILE` inside the container).
+3. Inspect CloudWatch Logs (`/ecs/northstar-handbook-04`) to confirm clean startup and Bedrock calls.
+
+### 4.4 Zero-Cost Teardown (`terraform destroy`)
+> **Cost Reminder:** NAT Gateway (~\$0.045/hr), ALB (~\$0.0225/hr), and running Fargate tasks incur hourly charges while active. Run teardown as soon as testing is complete.
+
+```bash
+cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload/infra
+export AWS_PROFILE=admin
+terraform destroy -var-file="terraform.tfvars"
+```
+Verify in the AWS Console/CLI that the ECS service, ECR repo, Bedrock KB, S3 bucket, ALB, NAT Gateway, and `04` IAM roles are removed.
+
+---
+
+## 5. Project Documentation Map
+
+| Document | Purpose |
+| :--- | :--- |
+| [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) | 6-step execution roadmap & verification checkpoints |
+| [`DESIGN.md`](DESIGN.md) | HLD/LLD diagrams, end-to-end flows, IAM & cost breakdown |
+| [`infra/README.md`](infra/README.md) | Terraform module map & detailed IaC execution order |
+| [`documents/terraform_bedrock_troubleshooting_lessons_learned.md`](documents/terraform_bedrock_troubleshooting_lessons_learned.md) | Real issues encountered (IAM propagation, Bedrock provider drift, Cygwin CRLF) & fixes |
+| [`documents/aws_sts_reference_guide.md`](documents/aws_sts_reference_guide.md) | AWS STS temporary credentials & local role-chaining guide |
+| [`documents/iam_roles_permissions_confused_deputy_guide.md`](documents/iam_roles_permissions_confused_deputy_guide.md) | Visual IAM roles, permissions & confused-deputy protection guide |
+| [`documents/amazon_ecs_on_fargate_alb_reference_guide.md`](documents/amazon_ecs_on_fargate_alb_reference_guide.md) | ECS Fargate + ALB architecture & operations reference |
+| [`documents/automated_testing_and_llm_judge_guide.md`](documents/automated_testing_and_llm_judge_guide.md) | Pytest unit/integration testing & Nova Lite LLM-as-a-Judge guide |

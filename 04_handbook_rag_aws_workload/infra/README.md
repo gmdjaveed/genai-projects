@@ -93,7 +93,7 @@ terraform output
 ```
 *(Alternative for quick interactive sandbox runs: `terraform apply -var-file="terraform.tfvars"` recalculates a fresh plan and waits for you to type `yes`.)*
 
-> **Cost Note:** Once `terraform apply` runs, the **NAT Gateway** (~\$0.045/hr) and **ALB** (~\$0.0225/hr) begin billing even while `desired_count = 0`. Run **Step 8 (`terraform destroy`)** when you finish your testing window.
+> **Cost Note:** Once `terraform apply` runs, the **NAT Gateway** (~$0.045/hr) and **ALB** (~$0.0225/hr) begin billing even while `desired_count = 0`. Run **Step 8 (`terraform destroy`)** when you finish your testing window.
 
 ### Step 5 — Trigger Bedrock Knowledge Base Ingestion Sync
 Using `knowledge_base_id` and `data_source_id` from `terraform output`:
@@ -122,7 +122,7 @@ Confirm the job reaches status `COMPLETE` before querying the Knowledge Base.
    ```
 
 ### Step 7 — Scale ECS Fargate (After Building & Pushing Docker Image to ECR)
-Once the container image is pushed to `<ECR_REPO_URL>:latest` (see [`../DESIGN.md`](../DESIGN.md)):
+Once the container image is pushed to `<ECR_REPO_URL>:latest` (see [`../README.md`](../README.md) and [`../DESIGN.md`](../DESIGN.md)):
 ```bash
 terraform apply -var-file="terraform.tfvars" -var="desired_count=1"
 ```
@@ -137,8 +137,10 @@ terraform destroy -var-file="terraform.tfvars"
 
 ## 3. Related Documentation
 
+* [`../README.md`](../README.md) — End-to-end standalone runbook (infra, local STS + Gradio UI, tests, Docker/ECR/ECS, teardown)
 * [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md) — 6-step end-to-end project roadmap
 * [`../DESIGN.md`](../DESIGN.md) — HLD/LLD diagrams, end-to-end flows, Docker/ECR commands, and cost breakdown
+* [`../documents/terraform_bedrock_troubleshooting_lessons_learned.md`](../documents/terraform_bedrock_troubleshooting_lessons_learned.md) — Common Terraform, Bedrock KB & Cygwin issues and fixes
 * [`../documents/terraform_iac_concepts_and_components_guide.md`](../documents/terraform_iac_concepts_and_components_guide.md) — Terraform concepts, Java/Spring Boot mental model, state diagram & component map
 * [`../documents/terraform_windows_setup_and_cli_guide.md`](../documents/terraform_windows_setup_and_cli_guide.md) — Windows 11 installation (`winget`/PATH), `fmt`/`validate` walkthrough & CLI cheatsheet
 * [`../documents/iam_roles_permissions_confused_deputy_guide.md`](../documents/iam_roles_permissions_confused_deputy_guide.md) — Visual IAM roles, permissions, and confused-deputy protection guide
