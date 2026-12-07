@@ -227,8 +227,67 @@ Open your ALB URL from `terraform output alb_url` (or **AWS Console → EC2 → 
    aws logs tail /ecs/northstar-handbook-04 --since 5m --region us-east-1 --profile admin
    ```
 
-### 4.4 Zero-Cost Teardown (`terraform destroy`)
-> **Cost Reminder:** NAT Gateway (~$0.045/hr), ALB (~$0.0225/hr), and running Fargate tasks (~$0.025/hr) incur hourly charges while active. Run teardown as soon as cloud verification is complete.
+### 4.4 Optional: Multi-AZ Scaling & Sticky-Session Test (`desired_count=2`)
+Because `infra/alb_network.tf` provisions private subnets across two Availability Zones (`us-east-1a` and `us-east-1b`) and enables **ALB Target Group sticky sessions (`lb_cookie`)** for Gradio's in-memory SSE queue, scaling to `2` tasks automatically places one Fargate task in each AZ:
+
+```bash
+cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload/infra
+export AWS_PROFILE=admin
+
+# 1. Scale ECS service to 2 tasks (1 in us-east-1a, 1 in us-east-1b)
+terraform apply -var-file="terraform.tfvars" -var="desired_count=2"
+```
+
+Wait ~60–90 seconds, then verify both tasks, AZ placement, and ALB target health:
+```bash
+# 2. Verify 2 running tasks across us-east-1a and us-east-1b (note each task ID suffix)
+TASK_ARNS=$(aws ecs list-tasks \
+  --cluster northstar-handbook-04-cluster \
+  --service-name northstar-handbook-04-service \
+  --desired-status RUNNING \
+  --region us-east-1 --profile admin \
+  --query 'taskArns' --output text | tr -d '\r')
+
+aws ecs describe-tasks \
+  --cluster northstar-handbook-04-cluster \
+  --tasks $TASK_ARNS \
+  --region us-east-1 --profile admin \
+  --query 'tasks[].{task:taskArn,az:availabilityZone,ip:containers[0].networkInterfaces[0].privateIpv4Address,status:lastStatus}' \
+  --output table
+
+# 3. Verify ALB Target Group reports both AZ IPs as healthy
+TG_ARN=$(aws elbv2 describe-target-groups \
+  --names northstar-handbook-04-tg \
+  --region us-east-1 --profile admin \
+  --query 'TargetGroups[0].TargetGroupArn' --output text | tr -d '\r')
+
+aws elbv2 describe-target-health \
+  --target-group-arn "$TG_ARN" \
+  --region us-east-1 --profile admin \
+  --query 'TargetHealthDescriptions[].{az:Target.AvailabilityZone,ip:Target.Id,state:TargetHealth.State}' \
+  --output table
+
+# 4. Smoke-test HTTP 200 responses across ALB requests
+ALB_URL=$(terraform output -raw alb_url | tr -d '\r')
+for i in $(seq 1 10); do
+  curl -s -o /dev/null -w "Req $i -> HTTP %{http_code}\n" "$ALB_URL/"
+done
+```
+
+**Verify browser traffic across both AZs (with ALB `lb_cookie` stickiness):**
+1. Open `alb_url` in **Browser 1** (e.g., Chrome), submit a question, and confirm a clean response (no `sse_stream` 404 errors because the `AWSALB` cookie keeps `queue/join` and `queue/data` pinned to the same container).
+2. Open `alb_url` in a **separate browser** (e.g., Edge/Firefox) — or clear the `AWSALB` and `AWSALBCORS` cookies in DevTools (`F12` → **Application → Cookies**) and refresh (`Ctrl+F5`) — then submit a question so the ALB assigns a fresh target.
+3. Tail CloudWatch Logs and match the log stream suffix (`ecs/handbook-rag-app/<task-id>`) against the `describe-tasks` table above to confirm requests served from both AZ tasks:
+   ```bash
+   aws logs tail /ecs/northstar-handbook-04 --since 10m --region us-east-1 --profile admin
+   ```
+
+> **Why Sticky Sessions Are Required:** Gradio splits each submission into `POST /gradio_api/queue/join` and `GET /gradio_api/queue/data` (`sse_stream`), holding session state in container RAM. Without `stickiness { type = "lb_cookie" }` on `aws_lb_target_group.app`, round-robin routing splits those two requests across containers and triggers `HTTPException: 404` in `gradio/routes.py`.
+>
+> **NAT Gateway Sandbox Limitation:** To keep lab costs low, `infra/alb_network.tf` provisions a **single NAT Gateway** in `us-east-1a` shared by both private subnets. While compute is spread across `us-east-1a` and `us-east-1b`, a full outage of `us-east-1a` would break outbound Bedrock/ECR/CloudWatch traffic from `us-east-1b`. For true multi-AZ production HA, deploy **one NAT Gateway per AZ** (each with its own private route table) and/or **AWS PrivateLink VPC Interface Endpoints**.
+
+### 4.5 Zero-Cost Teardown (`terraform destroy`)
+> **Cost Reminder:** NAT Gateway (~$0.045/hr), ALB (~$0.0225/hr), and running Fargate tasks (~$0.025/hr per task) incur hourly charges while active. Run teardown as soon as cloud verification is complete.
 
 ```bash
 cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/04_handbook_rag_aws_workload/infra
