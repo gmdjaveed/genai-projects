@@ -218,11 +218,14 @@ aws ecs describe-services \
 aws logs tail /ecs/northstar-handbook-04 --since 10m --region us-east-1 --profile admin
 ```
 
-Open `alb_url` from `terraform output` (`http://<ALB_DNS_NAME>`) in your browser and verify:
+Open your ALB URL from `terraform output alb_url` (or **AWS Console → EC2 → Load Balancers → `northstar-handbook-04-alb` → DNS name**), formatted like `http://<ALB_NAME>-<ALB_ID>.us-east-1.elb.amazonaws.com/` (e.g., `http://northstar-handbook-04-alb-<ALB_ID>.us-east-1.elb.amazonaws.com/`), in your browser and verify:
 1. Header displays **`Auth: Default AWS Credential Chain (IAM Task Role)`** (no `AWS_PROFILE` or `.env` inside the container).
 2. Covered question (e.g., `"What is the PTO carryover policy?"`) returns a grounded answer with `[1]`, `[2]` citations.
 3. Out-of-scope question (`"Does Northstar Cloud offer 401(k) matching?"`) abstains cleanly.
-4. CloudWatch Logs (`/ecs/northstar-handbook-04`) show `Retrieving chunks from KB ...` and `Generating grounded answer with model amazon.nova-micro-v1:0`.
+4. Re-run CloudWatch Logs tail to confirm live Bedrock calls (`Retrieving chunks from KB ...` and `Generating grounded answer with model amazon.nova-micro-v1:0`):
+   ```bash
+   aws logs tail /ecs/northstar-handbook-04 --since 5m --region us-east-1 --profile admin
+   ```
 
 ### 4.4 Zero-Cost Teardown (`terraform destroy`)
 > **Cost Reminder:** NAT Gateway (~$0.045/hr), ALB (~$0.0225/hr), and running Fargate tasks (~$0.025/hr) incur hourly charges while active. Run teardown as soon as cloud verification is complete.

@@ -1,0 +1,20 @@
+# Keep container build context minimal and zero-secret
+.env
+.env.*
+.venv/
+venv/
+venv313/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.git/
+.gitignore
+.idea/
+infra/
+tests/
+documents/
+data/
+*.md
+*.json
+*.log
+pytest.ini
