@@ -292,83 +292,109 @@ genai-projects/
             `{"groundedness": 1..5, "citations_valid": bool, "completeness": 1..5, "abstention_ok": bool, "pass": bool}`
 ```
 
-### 5.5 Flow E — Network Routing: Public Internet vs. Private VPC vs. AWS Backbone
+### 5.5 Flow E — Network Routing Map: Public Internet vs. AWS Backbone vs. Private VPC
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'edgeLabelBackground': '#f8fafc', 'primaryTextColor': '#0f172a', 'lineColor': '#475569'}}}%%
 flowchart TB
+    subgraph Legend["Color Key — Traffic Path Classification"]
+        direction LR
+        L_Pub["RED: Public Internet (Hops #1, #2)"]
+        L_Priv["GREEN: 100% Private VPC / AWS Internal (Hops #3, #4, #7)"]
+        L_Back["BLUE: AWS Backbone via NAT & IGW — TLS (Hops #5, #6)"]
+    end
+
     subgraph External["External — Public Internet (Home ISP)"]
         Browser["User Browser (Allowed Public IP/32)"]
         Laptop["Local Laptop (PyCharm / Cygwin / Terraform / pytest)"]
     end
 
-    subgraph AWS["AWS Region: us-east-1"]
-        IGW["Internet Gateway (IGW)"]
+    IGW["Internet Gateway (IGW — Attached to VPC Boundary, Not a Subnet)"]
 
-        subgraph VPC["Dedicated VPC (10.40.0.0/16)"]
-            subgraph PubSub["Public Subnets (us-east-1a & us-east-1b)"]
-                ALB["Application Load Balancer (:80, lb_cookie sticky)"]
-                NAT["NAT Gateway (us-east-1a — sandbox single NAT)"]
-            end
+    subgraph VPC_Pub["VPC Public Subnets — 10.40.1.0/24 & 10.40.2.0/24 (us-east-1a & 1b)"]
+        ALB["Application Load Balancer (:80, lb_cookie sticky)"]
+        NAT["NAT Gateway (us-east-1a — sandbox single NAT)"]
+    end
 
-            subgraph PrivSub["Private Subnets (us-east-1a & us-east-1b, no Public IPs)"]
-                ECS_A["ECS Fargate Task — us-east-1a (10.40.11.x :7860)"]
-                ECS_B["ECS Fargate Task — us-east-1b (10.40.12.x :7860)"]
-            end
-        end
+    subgraph VPC_Priv["VPC Private Subnets — 10.40.11.0/24 & 10.40.12.0/24 (No Public IPs)"]
+        ECS_A["ECS Fargate Task — us-east-1a (10.40.11.x :7860)"]
+        ECS_B["ECS Fargate Task — us-east-1b (10.40.12.x :7860)"]
+    end
 
-        subgraph AWSServices["AWS Regional Managed Services (us-east-1)"]
-            STS["IAM / STS Control Plane (169.254.170.2 metadata)"]
-            BedrockKB["Amazon Bedrock Managed KB (retrieve)"]
-            BedrockLLM["Amazon Bedrock Runtime (Nova Micro converse)"]
-            ECR["Amazon ECR (Docker image pull)"]
-            CW["Amazon CloudWatch Logs (/ecs/northstar-handbook-04)"]
-            S3["Amazon S3 Handbook Bucket"]
-            Titan["Titan Text Embeddings V2"]
-        end
+    subgraph AWS_Svc["AWS Regional Managed Services (us-east-1)"]
+        STS["AWS IAM / STS (via ECS Link-Local 169.254.170.2)"]
+        Bedrock["Amazon Bedrock (Managed KB retrieve + Nova Micro converse)"]
+        ECR_CW["Amazon ECR (Image Pull) & CloudWatch Logs (/ecs/...)"]
+        S3_Titan["Amazon S3 Handbook Bucket & Titan Text Embeddings V2"]
     end
 
     Browser -->|"1. HTTP :80 (Public Internet)"| IGW
-    IGW -->|"Forward to ALB"| ALB
-    Laptop -->|"2. HTTPS/TLS (Public Internet — CLI/STS/Bedrock/ECR)"| BedrockKB
-    Laptop -->|"2. HTTPS/TLS (Public Internet)"| ECR
+    IGW -->|"1. Ingress to ALB"| ALB
+    Laptop -->|"2. HTTPS/TLS (STS, Bedrock & AWS APIs)"| Bedrock
+    Laptop -->|"2. HTTPS/TLS (Terraform, CLI & Docker Push)"| ECR_CW
 
-    ALB -->|"3. Private VPC IP (:7860)"| ECS_A
-    ALB -->|"3. Private VPC IP (:7860)"| ECS_B
-    ECS_A -->|"4. Link-Local STS Task Role (Private Internal)"| STS
-    ECS_B -->|"4. Link-Local STS Task Role (Private Internal)"| STS
-    BedrockKB -->|"7. Ingestion Sync & Reads (AWS Internal)"| S3
-    BedrockKB -->|"7. Chunk Embeddings (AWS Internal)"| Titan
+    ALB -->|"3. Private VPC :7860"| ECS_A
+    ALB -->|"3. Private VPC :7860"| ECS_B
+    ECS_A -->|"4. Link-Local Metadata"| STS
+    ECS_B -->|"4. Link-Local Metadata"| STS
 
-    ECS_A -->|"5/6. Private Route 0.0.0.0/0"| NAT
-    ECS_B -->|"5/6. Private Route 0.0.0.0/0 (cross-AZ to 1a)"| NAT
-    NAT -->|"TLS over AWS Backbone via IGW"| IGW
-    IGW -.->|"5. AWS Backbone — retrieve (TLS)"| BedrockKB
-    IGW -.->|"5. AWS Backbone — converse (TLS)"| BedrockLLM
-    IGW -.->|"6. AWS Backbone — image pull (TLS)"| ECR
-    IGW -.->|"6. AWS Backbone — PutLogEvents (TLS)"| CW
+    ECS_A -.->|"5/6. Outbound 0.0.0.0/0 to NAT"| NAT
+    ECS_B -.->|"5/6. Cross-AZ 0.0.0.0/0 to 1a NAT"| NAT
+    NAT -.->|"5/6. Egress to VPC Boundary (IGW)"| IGW
+    IGW -.->|"5. ECS Traffic Forwarded via AWS Backbone — Bedrock TLS"| Bedrock
+    IGW -.->|"6. ECS Traffic Forwarded via AWS Backbone — ECR/S3 & Logs TLS"| ECR_CW
 
-    classDef external fill:#fdecea,stroke:#c62828,stroke-width:2px,color:#7f0000
-    classDef vpcPriv fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#1b5e20
-    classDef vpcPub fill:#fff8e1,stroke:#ef6c00,stroke-width:2px,color:#e65100
-    classDef awsSvc fill:#e3f2fd,stroke:#1565c0,stroke-width:2px,color:#0d47a1
+    Bedrock -->|"7. AWS Internal Sync & Embed"| S3_Titan
 
-    class Browser,Laptop external
-    class ECS_A,ECS_B vpcPriv
-    class ALB,NAT,IGW vpcPub
-    class STS,BedrockKB,BedrockLLM,ECR,CW,S3,Titan awsSvc
+    classDef redNode fill:#b91c1c,stroke:#7f1d1d,stroke-width:2px,color:#ffffff
+    classDef amberNode fill:#b45309,stroke:#78350f,stroke-width:2px,color:#ffffff
+    classDef greenNode fill:#15803d,stroke:#14532d,stroke-width:2px,color:#ffffff
+    classDef blueNode fill:#1d4ed8,stroke:#1e3a8a,stroke-width:2px,color:#ffffff
+    classDef tealNode fill:#0f766e,stroke:#134e4a,stroke-width:2px,color:#ffffff
+
+    class L_Pub,Browser,Laptop redNode
+    class ALB,NAT,IGW amberNode
+    class L_Priv,ECS_A,ECS_B greenNode
+    class L_Back,Bedrock,ECR_CW blueNode
+    class STS,S3_Titan tealNode
+
+    style Legend fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+    style External fill:#fef2f2,stroke:#dc2626,stroke-width:2px,color:#7f1d1d
+    style VPC_Pub fill:#fffbeb,stroke:#d97706,stroke-width:2px,color:#78350f
+    style VPC_Priv fill:#f0fdf4,stroke:#16a34a,stroke-width:2px,color:#14532d
+    style AWS_Svc fill:#eff6ff,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
+
+    linkStyle 0,1,2,3 stroke:#dc2626,stroke-width:2.5px
+    linkStyle 4,5,6,7,13 stroke:#16a34a,stroke-width:2.5px
+    linkStyle 8,9,10,11,12 stroke:#2563eb,stroke-width:2.5px
 ```
 
-| # | Communication Hop | Route Taken in Current Sandbox | Leaves AWS / Touches Public ISPs? |
-| :--- | :--- | :--- | :--- |
-| **1** | **User Browser $\rightarrow$ ALB (`:80`)** | Home ISP $\rightarrow$ Public Internet $\rightarrow$ IGW $\rightarrow$ ALB (Public Subnets) | **Yes — Public Internet** (restricted to `allowed_cidr`) |
-| **2** | **Local Laptop (`terraform`, `aws`, PyCharm, `pytest`) $\rightarrow$ AWS APIs** | Home ISP $\rightarrow$ Public Internet (HTTPS/TLS) $\rightarrow$ AWS `us-east-1` endpoints | **Yes — Public Internet** |
-| **3** | **ALB (Public Subnets) $\rightarrow$ ECS Fargate Tasks (`:7860`)** | VPC internal private IPs (`10.40.1/2.x` $\rightarrow$ `10.40.11/12.x`) | **No — 100% Private VPC** |
-| **4** | **ECS Fargate Task $\rightarrow$ STS Task Role Credentials** | Link-local metadata (`169.254.170.2`) $\rightarrow$ AWS IAM/STS control plane | **No — 100% AWS Internal** |
-| **5** | **ECS Fargate Task $\rightarrow$ Bedrock (`retrieve` & `converse`)** | Private Subnet $\rightarrow$ NAT Gateway (`us-east-1a`) $\rightarrow$ IGW $\rightarrow$ AWS `us-east-1` public endpoint IP | **No — Stays on AWS Backbone** (TLS, never exits AWS to public ISPs) |
-| **6** | **ECS Fargate Agent $\rightarrow$ ECR Pull & CloudWatch Logs** | Private Subnet $\rightarrow$ NAT Gateway (`us-east-1a`) $\rightarrow$ IGW $\rightarrow$ AWS `us-east-1` public endpoint IP | **No — Stays on AWS Backbone** (TLS, never exits AWS to public ISPs) |
-| **7** | **Bedrock KB Service $\rightarrow$ S3 Bucket & Titan Embeddings V2** | Direct AWS managed service-to-service inside `us-east-1` | **No — 100% AWS Internal** (never touches your VPC) |
+#### Hop-by-Hop Network Routing Classification
 
-> **Strict Private-IP Production Upgrade (Zero NAT/IGW for AWS APIs):** To keep Hops #5 and #6 strictly on private `10.40.x.x` VPC IPs without traversing the NAT Gateway or IGW (and remove the single-AZ NAT dependency), add **AWS PrivateLink VPC Interface Endpoints** (`bedrock-runtime`, `bedrock-agent-runtime`, `ecr.api`, `ecr.dkr`, `logs`) plus a free **S3 Gateway Endpoint** (`com.amazonaws.us-east-1.s3`).
+| # | Communication Hop | Route Taken in Current Sandbox | Traffic Zone / Leaves AWS? |
+| :--- | :--- | :--- | :--- |
+| **1** | **User Browser $\rightarrow$ ALB (`:80`)** | Home ISP $\rightarrow$ Public Internet $\rightarrow$ AWS Edge $\rightarrow$ IGW $\rightarrow$ ALB (Public Subnets) | **Public Internet — Yes** (restricted to `allowed_cidr`) |
+| **2** | **Local Laptop (`terraform`, `aws`, PyCharm `app.ui`, `pytest`) $\rightarrow$ AWS APIs** | Home ISP $\rightarrow$ Public Internet (HTTPS/TLS) $\rightarrow$ AWS `us-east-1` public API endpoints | **Public Internet — Yes** |
+| **3** | **ALB (Public Subnets) $\rightarrow$ ECS Fargate Tasks (`:7860`)** | VPC internal routing (`10.40.1/2.x` $\rightarrow$ `10.40.11/12.x`) | **100% Private VPC — No** |
+| **4** | **ECS Fargate Task $\rightarrow$ STS Task Role Credentials** | Link-local metadata endpoint (`169.254.170.2`) $\rightarrow$ AWS internal IAM/STS control plane | **100% AWS Private Internal — No** |
+| **5** | **ECS Fargate Task $\rightarrow$ Bedrock KB (`retrieve`) & Nova Micro (`converse`)** | Private Subnet $\rightarrow$ NAT Gateway (`us-east-1a`) $\rightarrow$ IGW $\rightarrow$ AWS `us-east-1` public endpoint IP | **AWS Backbone — No** *(see nuance below)* |
+| **6** | **ECS Fargate Agent $\rightarrow$ Amazon ECR (image pull) & CloudWatch Logs (`PutLogEvents`)** | Private Subnet $\rightarrow$ NAT Gateway (`us-east-1a`) $\rightarrow$ IGW $\rightarrow$ AWS `us-east-1` public endpoint IP *(ECR layers pull from regional S3)* | **AWS Backbone — No** *(see nuance below)* |
+| **7** | **Bedrock KB Service $\rightarrow$ S3 Bucket & Titan Embeddings V2** | Direct AWS managed service-to-service inside `us-east-1` | **100% AWS Private Internal — No** (never touches your VPC) |
+
+#### 3-Tier Classification Summary & Crucial Nuance on Hops #5 & #6 (NAT + IGW vs. PrivateLink)
+
+* **Executive Takeaway:** In the current sandbox deployment, **only traffic originating from your local browser or laptop (Hops #1 and #2)** actually traverses the public internet / third-party ISPs. Everything running inside AWS (**Hops #3–#7**) stays inside AWS's network.
+* **Why Hops #5 & #6 stay on the AWS Backbone today (NAT Gateway $\rightarrow$ IGW, no VPC Endpoints):**
+  * People often assume *"NAT Gateway + IGW = open public internet."* In AWS, when your Fargate task resolves `bedrock-runtime.us-east-1.amazonaws.com` or `bedrock-agent-runtime.us-east-1.amazonaws.com`, it receives **AWS-owned public IP addresses**.
+  * Packets exit your private VPC via the **NAT Gateway** and **Internet Gateway (IGW)** over **TLS**, but because both the source (your NAT Gateway Elastic IP in `us-east-1`) and destination (Bedrock/ECR/CloudWatch endpoint in `us-east-1`) belong to AWS in the same region, AWS routes them directly across **AWS's private backbone network**—they never exit to third-party public ISPs.
+* **Strict Private-IP Production Upgrade (Zero NAT/IGW for AWS APIs):**
+  For regulated or financial-services workloads that prohibit private workloads from routing to public AWS service IPs (and to remove the single-AZ NAT dependency), add VPC Endpoints so DNS resolves AWS services directly to private `10.40.x.x` ENIs inside your VPC:
+  * **AWS PrivateLink Interface Endpoints (~\$0.01/hr per AZ each):**
+    * `com.amazonaws.us-east-1.bedrock-runtime` (`converse` / `invoke`)
+    * `com.amazonaws.us-east-1.bedrock-agent-runtime` (`retrieve`)
+    * `com.amazonaws.us-east-1.ecr.api`, `com.amazonaws.us-east-1.ecr.dkr`, `com.amazonaws.us-east-1.logs`
+  * **S3 Gateway Endpoint (Free — \$0/hr):**
+    * `com.amazonaws.us-east-1.s3` (routes ECR image layer downloads and S3 reads directly over private VPC routes with zero NAT Gateway per-GB fees).
 
 ---
 
