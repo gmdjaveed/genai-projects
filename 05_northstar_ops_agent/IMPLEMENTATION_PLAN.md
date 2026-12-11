@@ -1,0 +1,131 @@
+# Step-by-Step Execution Plan — `05_northstar_ops_agent`
+
+## 1. Objective & Scope
+Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Agent**) as a single unified codebase that runs and debugs locally in **PyCharm** and deploys identically to **AWS (`us-east-1`)** via modular, idempotent **Terraform**—with clean **`terraform destroy` → `$0`** teardown.
+
+### Core Engineering Milestones
+1. **Strands Agents + `BedrockAgentCoreApp`:** Unified Python agent server (`:8080`) using **`amazon.nova-lite-v1:0`**, deterministic Python compliance validation, `max_steps` guardrail, and **Human-in-the-Loop (HITL)** DynamoDB checkpoints.
+2. **AWS Bedrock AgentCore Suite:** **AgentCore Runtime (V2, `linux/arm64`)**, **AgentCore Memory**, **AgentCore Gateway (`MCP` + `AWS_IAM`/SigV4 → `get_employee_record` Lambda → DynamoDB)**, and **OpenTelemetry (`aws-opentelemetry-distro`)** → CloudWatch GenAI Observability + X-Ray.
+3. **Production Public Edge & Auto-Scaled UI:** **Gradio UI** (`Dockerfile.ui`, `linux/amd64`) on **ECS Fargate** with **CPU/Memory Target Tracking Auto Scaling (`min=1, max=2`)** behind **Route 53 (`ops-agent.<YOUR_DOMAIN>`) + ACM HTTPS `:443` + AWS WAFv2 + ALB + Gradio Login (`APP_DEMO_USER`/`APP_DEMO_PASSWORD`)**.
+4. **Automated Offline & Live Trajectory Testing:** Fast offline `pytest` suite (`moto`/mocked, < 2s, `$0`) + live AWS integration trajectory suite (`@pytest.mark.integration`).
+
+---
+
+## 2. Step-by-Step Execution Roadmap
+
+### Step 1 — Design Sign-Off (`DESIGN.md` + `IMPLEMENTATION_PLAN.md`) ✅
+* **Deliverables:**
+  * [`DESIGN.md`](DESIGN.md) (HLD, LLD, payload contracts, MCP IAM chain, HITL state machine, OTel observability, cost table).
+  * [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (this roadmap).
+* **Verification Checkpoint:** User reviews and approves both documents before any Terraform or Python code is written.
+
+---
+
+### Step 2 — Terraform IaC (`infra/`) & Pass-1 Cloud Provisioning
+* **Deliverables:**
+  * `infra/versions.tf` (`hashicorp/aws >= 6.22.0`), `variables.tf`, `terraform.tfvars.example` (zero secrets/account IDs), `outputs.tf`.
+  * `infra/iam.tf`: Segregated least-privilege roles (`runtime`, `gateway`, `lambda`, `ui-task`, `ecs-exec`, and local STS `workload`).
+  * `infra/dynamodb.tf`: 5 On-Demand DynamoDB tables in `us-east-1` (`employees`, `pto_requests`, `expense_claims`, `pending_actions`, `audit_log`).
+  * `infra/lambda_gateway.tf` + `lambda/get_employee_record/handler.py`: Packages Lambda ZIP, provisions Lambda + **AgentCore Gateway (`MCP` + `AWS_IAM`)** + Lambda MCP target.
+  * `infra/agentcore.tf`: Agent ECR repository, **AgentCore Memory** (`northstar_ops_05_memory`), conditional **AgentCore Runtime V2 + Endpoint** (`count = var.deploy_agent_runtime ? 1 : 0`).
+  * `infra/network_alb.tf`, `infra/dns_tls_waf.tf`, `infra/ecs_ui.tf`: VPC (`10.50.0.0/16`), NAT, ALB (`lb_cookie` stickiness), read-only `data "aws_route53_zone"`, free ACM TLS cert + DNS validation + HTTPS `:443`, **AWS WAFv2** (IP Rate Limit + Common Rules + Bad Inputs), UI ECR repo, ECS Fargate Service + **Target Tracking Auto Scaling (CPU > 80% / Memory > 80%, `min=1, max=2`)**.
+* **Cygwin / Bash Verification Checkpoint (Pass 1 — `admin` profile):**
+  ```bash
+  cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent/infra
+  export AWS_PROFILE=admin
+  terraform init
+  terraform fmt -check -diff
+  terraform validate
+  terraform plan -var-file="terraform.tfvars" -out=tfplan
+  terraform apply tfplan && rm -f tfplan
+  terraform output
+  ```
+  *Confirm:* DynamoDB tables, `get_employee_record` Lambda, AgentCore Gateway URL, AgentCore Memory ID, ECR repos, WAFv2, ACM cert (`ISSUED`), and Route 53 Alias record are live.
+
+---
+
+### Step 3 — Application Code (`app/`), Handbook Data & DynamoDB Seeding
+* **Deliverables:**
+  * Copy Northstar Cloud handbook Markdown files (`01_pto_and_leave.md` .. `04_it_security_and_equipment.md`) into `data/northstar_handbook/`.
+  * `requirements-agent.txt`, `requirements-ui.txt`, `requirements-dev.txt`, `.env.example`, `pytest.ini`, `README.md`.
+  * `scripts/seed_dynamodb.py`: Seeds the 4 Northstar Cloud employee personas (`E-101`..`E-104`) idempotently into DynamoDB.
+  * `app/config.py` & `app/models.py`: Typed settings loader + Pydantic/dataclass response & trace models.
+  * `app/dynamodb_store.py`: DynamoDB operations + atomic `TransactWriteItems` for HITL Approve/Reject + Live DB Inspector snapshot.
+  * `app/policy_search.py` & `app/policy_rules.py`: Local Markdown handbook search + deterministic pure-Python compliance rules.
+  * `app/tools.py` & `app/agent_service.py`: Strands `@tool` definitions, `MCPClient` + `mcp-proxy-for-aws` SigV4 connection to AgentCore Gateway, `AgentCoreMemorySessionManager`, `max_steps` guardrail, and HITL `confirm_action()` handler.
+  * `app/agent_server.py`: `BedrockAgentCoreApp` server (`:8080`, `POST /invocations`, `GET /ping`).
+  * `app/client.py` & `app/ui.py`: Unified Local/AWS client + Gradio UI with optional login gate (`APP_DEMO_USER`/`APP_DEMO_PASSWORD`), Employee Selector, Chat, HITL Approve/Reject Card, Live **Agent Execution Trace**, and collapsible **Live DynamoDB State Inspector**.
+* **Verification Checkpoint (Local PyCharm Mode):**
+  1. Add `[profile northstar-05-workload]` (`source_profile = genai-dev`, `role_arn = <WORKLOAD_ROLE_ARN>`) to `~/.aws/config` and verify with `aws sts get-caller-identity --profile northstar-05-workload`.
+  2. Install packages into shared `../.venv` and run `seed_dynamodb.py`.
+  3. Launch `app/agent_server.py` (`:8080`) and `app/ui.py` (`:7860`) in PyCharm / Cygwin (`unset AWS_PROFILE`):
+     * Verify policy Q&A with handbook citations.
+     * Verify `get_employee_record` runs through **live AWS AgentCore Gateway (MCP → Lambda → DynamoDB)**.
+     * Verify non-compliant expense (e.g., \$88 travel meal without receipt) is blocked deterministically.
+     * Verify compliant expense/PTO pauses at **HITL Gate** with **0 DB writes**, **Reject** leaves DB untouched, and **Approve** atomically updates DynamoDB + writes `audit_log`.
+
+---
+
+### Step 4 — Automated Offline & Live Trajectory Test Suite (`tests/`)
+* **Deliverables:**
+  * `tests/conftest.py`: Shared fixtures + `moto` DynamoDB test tables.
+  * `tests/test_policy_rules.py`: Exhaustive unit tests for every handbook rule (\$25 receipt, 30-day window, \$75/day meal cap, \$500/90-day stipend, internet bill exclusion, alcohol rule, PTO accrual tiers).
+  * `tests/test_agent_unit.py`: Offline mocked tests verifying HITL zero-write-before-approval, Reject leaves balances unchanged, Approve commits atomically + blocks duplicate approvals, and `max_steps` termination.
+  * `tests/test_agent_integration.py` (`@pytest.mark.integration`): Live end-to-end tests against real `us-east-1` Bedrock, MCP Gateway, AgentCore Memory, and DynamoDB.
+* **Cygwin / Bash Verification Checkpoint:**
+  ```bash
+  cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
+  # Fast offline unit tests (< 2s, $0)
+  ../.venv/Scripts/python.exe -m pytest -m "not integration" -v
+
+  # Live AWS trajectory & MCP Gateway integration tests
+  unset AWS_PROFILE
+  ../.venv/Scripts/python.exe -m pytest -m integration -v
+  ```
+
+---
+
+### Step 5 — Containerize (ARM64 + AMD64), Deploy to AWS & Verify Production Edge
+* **Deliverables:**
+  * `Dockerfile.agent` (`python:3.13-slim`, `linux/arm64`, launches via `opentelemetry-instrument python -m app.agent_server` on `:8080`).
+  * `Dockerfile.ui` (`python:3.13-slim`, `linux/amd64`, launches `python -m app.ui` on `0.0.0.0:7860`).
+  * `.dockerignore`.
+* **Build, Push & Deploy Sequence (Cygwin / Bash — `admin` profile):**
+  ```bash
+  # 1. Authenticate Docker to ECR
+  aws ecr get-login-password --region us-east-1 --profile admin \
+    | docker login --username AWS --password-stdin <AWS_ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
+
+  # 2. Build & push Agent container (REQUIRED: linux/arm64 for AgentCore Runtime!)
+  docker buildx build --platform linux/arm64 -f Dockerfile.agent \
+    -t <AGENT_ECR_URL>:latest --push .
+
+  # 3. Build & push Gradio UI container (linux/amd64 for ECS Fargate)
+  docker buildx build --platform linux/amd64 -f Dockerfile.ui \
+    -t <UI_ECR_URL>:latest --push .
+
+  # 4. Pass 2 Terraform apply: activate AgentCore Runtime V2 + ECS Fargate UI Service
+  cd infra
+  export AWS_PROFILE=admin
+  terraform apply -var-file="terraform.tfvars" \
+    -var="deploy_agent_runtime=true" -var="ui_desired_count=1"
+  ```
+* **Production End-to-End Verification Checklist:**
+  1. Open **`https://ops-agent.<YOUR_DOMAIN>`** from any browser → confirm valid **ACM HTTPS padlock** and **Gradio Login Gate**.
+  2. Sign in with `APP_DEMO_USER` / `APP_DEMO_PASSWORD` and run a full multi-step HR & Expense workflow (MCP lookup → compliance check → HITL Approve & Reject).
+  3. Verify **AWS Console** telemetry:
+     * **CloudWatch → GenAI Observability / X-Ray:** live OpenTelemetry traces for Strands + Nova Lite + MCP Gateway.
+     * **AWS WAFv2:** sampled allowed/inspected requests on the ALB Web ACL.
+     * **ECS Service → Auto Scaling:** Target Tracking CPU/Memory (> 80%) policies and CloudWatch Alarms active.
+  4. Save verification screenshots in `outputs/`.
+
+---
+
+### Step 6 — Zero-Cost Teardown (`terraform destroy`)
+* **Action (Cygwin / Bash — `admin` profile):**
+  ```bash
+  cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent/infra
+  export AWS_PROFILE=admin
+  terraform destroy -var-file="terraform.tfvars"
+  ```
+* **Verification Checkpoint:** Confirm AgentCore Runtime, AgentCore Memory, AgentCore Gateway, Lambda, DynamoDB tables, ECR repos, ECS Fargate Service, ALB, NAT Gateway, WAFv2 Web ACL, ACM cert, and `ops-agent` DNS record are all deleted (**\$0 ongoing `05_*` cost**), while your root Route 53 Public Hosted Zone remains untouched for future projects.
