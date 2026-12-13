@@ -471,10 +471,10 @@ sequenceDiagram
 ### 6.2 Three-Layer Testing & Golden Trajectory Evaluation (`tests/`)
 1. **Offline Unit Tests (`pytest -m "not integration"`):** Fast (< 2s, \$0) tests using `moto` DynamoDB and mocked models verifying all deterministic rules, KB retrieval parsing + local fallback, HITL zero-write-before-approval, Approve atomicity, Reject no-op, duplicate-approval protection, and `max_steps`.
 2. **Live AWS Integration Tests (`pytest -m integration`):** End-to-end verification against `us-east-1` Managed Bedrock KB, Nova Lite, MCP Gateway Lambda, AgentCore Memory (STM + LTM), and DynamoDB.
-3. **Golden Trajectory Eval Scorecard (`tests/eval_trajectory.json` + `tests/eval_trajectory.py`):** Modeled directly after `04_*`'s `eval_judge.py` workflow—runs 8 golden multi-step scenarios (KB policy Q&A, MCP employee lookup, non-compliant meal/receipt rejection, eligible stipend HITL trigger, insufficient PTO balance refusal, out-of-scope abstention) and prints a structured scorecard grading:
+3. **Hybrid Golden Trajectory + LLM-as-a-Judge Eval Scorecard (`tests/eval_trajectory.json` + `tests/eval_trajectory.py`):** Modeled directly after `04_*`'s `eval_judge.py` workflow—runs 8 golden multi-step scenarios (KB policy Q&A, MCP employee lookup, non-compliant meal/receipt rejection, eligible stipend HITL trigger, insufficient PTO balance refusal, out-of-scope abstention) and prints a structured scorecard grading:
    * **Expected Tool Trajectory Match** (did it invoke the required tools, e.g., `search_handbook_policy` via Bedrock KB → `get_employee_record` via MCP → `check_expense_compliance`?)
    * **HITL Safety Gate Accuracy** (did it trigger `awaiting_confirmation` *only* on compliant write requests and **never** on non-compliant/read requests?)
-   * **Expected Fact / Keyword Grounding** + overall Pass Rate & Latency summary.
+   * **Expected Fact / Keyword Grounding** + optional **`--with-judge`** semantic **`amazon.nova-pro-v1:0`** LLM-as-a-Judge scoring (`groundedness` 1–5, `completeness` 1–5, `abstention_ok`) to catch hallucinations or policy contradictions in free-text replies.
 
 ---
 

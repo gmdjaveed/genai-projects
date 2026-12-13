@@ -88,7 +88,7 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   * `tests/test_policy_rules.py`: Exhaustive unit tests for every handbook rule (\$25 receipt, 30-day window, \$75/day meal cap, \$500/90-day stipend, internet bill exclusion, alcohol rule, PTO accrual tiers) and Bedrock KB result parsing.
   * `tests/test_agent_unit.py`: Offline mocked tests verifying HITL zero-write-before-approval, Reject leaves balances unchanged, Approve commits atomically + blocks duplicate approvals, `APP_DEMO_USERS` parsing, and `max_steps` termination.
   * `tests/test_agent_integration.py` (`@pytest.mark.integration`): Live end-to-end tests against real `us-east-1` Managed Bedrock KB, Nova Lite, MCP Gateway, AgentCore Memory, and DynamoDB.
-  * `tests/eval_trajectory.json` & `tests/eval_trajectory.py`: Golden multi-step trajectory evaluation runner (modeled after `04_*`'s `eval_judge.py`) grading tool-sequence accuracy, HITL safety gate accuracy, and expected fact grounding with a printed Pass/Fail scorecard.
+  * `tests/eval_trajectory.json` & `tests/eval_trajectory.py`: Hybrid multi-step trajectory + LLM-as-a-Judge evaluation runner (modeled after `04_*`'s `eval_judge.py`) grading tool-sequence accuracy, HITL safety gate accuracy, expected fact grounding, and optional `--with-judge` semantic groundedness/completeness via **`amazon.nova-pro-v1:0`**.
 * **Cygwin / Bash Verification Checkpoint:**
   ```bash
   cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
@@ -100,9 +100,10 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   unset AWS_PROFILE
   ../.venv/Scripts/python.exe -m pytest -m integration -v
 
-  # 3. Golden Trajectory Eval Scorecard
+  # 3. Hybrid Golden Trajectory + Nova Pro LLM-as-a-Judge Eval Scorecard
   unset AWS_PROFILE
   ../.venv/Scripts/python.exe tests/eval_trajectory.py
+  ../.venv/Scripts/python.exe tests/eval_trajectory.py --with-judge
   ```
 
 ---
