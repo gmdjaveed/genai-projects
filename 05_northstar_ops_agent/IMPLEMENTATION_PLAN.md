@@ -4,7 +4,7 @@
 Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Agent**) as a single unified codebase that runs and debugs locally in **PyCharm** and deploys identically to **AWS (`us-east-1`)** via modular, idempotent **Terraform**—with clean **`terraform destroy` → `$0`** teardown.
 
 ### Core Engineering Milestones
-1. **Strands Agents + `BedrockAgentCoreApp`:** Unified Python agent server (`:8080`) using **`amazon.nova-lite-v1:0`**, deterministic Python compliance validation, `max_steps` guardrail, and **Human-in-the-Loop (HITL)** DynamoDB checkpoints.
+1. **Strands Agents + `BedrockAgentCoreApp` + Agentic RAG:** Unified Python agent server (`:8080`) using **`amazon.nova-lite-v1:0`**, dedicated `05_*` **S3 + Managed Bedrock Knowledge Base (`amazon.titan-embed-text-v2:0`)**, deterministic Python compliance validation, `max_steps` guardrail, and **Human-in-the-Loop (HITL)** DynamoDB checkpoints.
 2. **AWS Bedrock AgentCore Suite:** **AgentCore Runtime (V2, `linux/arm64`)**, **AgentCore Memory (STM + LTM `USER_PREFERENCE` & `SEMANTIC`)**, **AgentCore Gateway (`MCP` + `AWS_IAM`/SigV4 → `get_employee_record` Lambda → DynamoDB)**, and **OpenTelemetry (`aws-opentelemetry-distro`)** → CloudWatch GenAI Observability + X-Ray.
 3. **Production Public Edge & Auto-Scaled UI:** **Gradio UI** (`Dockerfile.ui`, `linux/amd64`) on **ECS Fargate** with **CPU/Memory Target Tracking Auto Scaling (`min=1, max=2`)** behind **Route 53 (`ops-agent.<YOUR_DOMAIN>`) + ACM HTTPS `:443` + AWS WAFv2 + ALB + Persona-Aware Multi-User Login (`APP_DEMO_USERS`)**.
 4. **Automated Testing & Golden Trajectory Eval Scorecard:** Fast offline `pytest` suite (`moto`/mocked, < 2s, `$0`), live AWS integration suite (`@pytest.mark.integration`), and **`tests/eval_trajectory.py`** golden scenario scorecard runner.
@@ -15,21 +15,23 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 
 ### Step 1 — Design Sign-Off (`DESIGN.md` + `IMPLEMENTATION_PLAN.md`) ✅
 * **Deliverables:**
-  * [`DESIGN.md`](DESIGN.md) (HLD with `4d. OTel`, LLD, `APP_DEMO_USERS` persona login, AgentCore STM+LTM memory, payload & MCP IAM contracts, HITL state machine, OTel observability, trajectory evals, cost table).
+  * [`DESIGN.md`](DESIGN.md) (HLD with `4d. OTel` & Managed Bedrock KB, Section 3.3 Fargate vs. AgentCore comparison, LLD, `APP_DEMO_USERS` persona login, AgentCore STM+LTM memory, payload & MCP IAM contracts, HITL state machine, OTel observability, trajectory evals, cost table).
   * [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (this roadmap).
 * **Verification Checkpoint:** User reviews and approves both documents before any Terraform or Python code is written.
 
 ---
 
-### Step 2 — Terraform IaC (`infra/`) & Pass-1 Cloud Provisioning
+### Step 2 — Terraform IaC (`infra/`), Pass-1 Cloud Provisioning & Bedrock KB Ingestion Sync
 * **Deliverables:**
-  * `infra/versions.tf` (`hashicorp/aws >= 6.22.0`), `variables.tf`, `terraform.tfvars.example` (zero secrets/account IDs), `outputs.tf`.
-  * `infra/iam.tf`: Segregated least-privilege roles (`runtime`, `gateway`, `lambda`, `ui-task`, `ecs-exec`, and local STS `workload`).
+  * Copy Northstar Cloud handbook Markdown files (`01_pto_and_leave.md` .. `04_it_security_and_equipment.md`) into `data/northstar_handbook/` (so Terraform uploads them to S3 in Pass 1).
+  * `infra/versions.tf` (`hashicorp/aws >= 6.64.0` for Managed KB + AgentCore), `variables.tf`, `terraform.tfvars.example` (zero secrets/account IDs), `outputs.tf`.
+  * `infra/iam.tf`: Segregated least-privilege roles (`kb-service`, `runtime`, `gateway`, `lambda`, `ui-task`, `ecs-exec`, and local STS `workload`).
+  * `infra/storage_kb.tf`: Isolated `05_*` S3 bucket (`force_destroy = true`), uploaded handbook Markdown docs, **Managed Bedrock Knowledge Base** (`amazon.titan-embed-text-v2:0`, 1024 dims), and S3 data source connector.
   * `infra/dynamodb.tf`: 5 On-Demand DynamoDB tables in `us-east-1` (`employees`, `pto_requests`, `expense_claims`, `pending_actions`, `audit_log`).
   * `infra/lambda_gateway.tf` + `lambda/get_employee_record/handler.py`: Packages Lambda ZIP (`archive_file`), provisions Lambda + **AgentCore Gateway (`MCP` + `AWS_IAM`)** + Lambda MCP target.
   * `infra/agentcore.tf`: Agent ECR repository, **AgentCore Memory** (`northstar_ops_05_memory`) with **2 LTM strategies** (`USER_PREFERENCE` on `/preferences/{actorId}/` + `SEMANTIC` on `/facts/{actorId}/`), conditional **AgentCore Runtime V2 + Endpoint** (`count = var.deploy_agent_runtime ? 1 : 0`).
   * `infra/network_alb.tf`, `infra/dns_tls_waf.tf`, `infra/ecs_ui.tf`: VPC (`10.50.0.0/16`), NAT, ALB (`lb_cookie` stickiness), read-only `data "aws_route53_zone"`, free ACM TLS cert + DNS validation + HTTPS `:443`, **AWS WAFv2** (IP Rate Limit + Common Rules + Bad Inputs), UI ECR repo, ECS Fargate Service (`APP_DEMO_USERS` env var) + **Target Tracking Auto Scaling (CPU > 80% / Memory > 80%, `min=1, max=2`)**.
-* **Cygwin / Bash Verification Checkpoint (Pass 1 — `admin` profile):**
+* **Cygwin / Bash Verification Checkpoint (Pass 1 + KB Sync — `admin` profile):**
   ```bash
   cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent/infra
   export AWS_PROFILE=admin
@@ -39,27 +41,40 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   terraform plan -var-file="terraform.tfvars" -out=tfplan
   terraform apply tfplan && rm -f tfplan
   terraform output
+
+  # Trigger and verify the 05_* Bedrock Knowledge Base data source ingestion sync
+  aws bedrock-agent start-ingestion-job \
+    --knowledge-base-id <KNOWLEDGE_BASE_ID> \
+    --data-source-id <DATA_SOURCE_ID> \
+    --region us-east-1 \
+    --profile admin
+
+  # Poll until status == COMPLETE, then test direct retrieve
+  aws bedrock-agent list-ingestion-jobs \
+    --knowledge-base-id <KNOWLEDGE_BASE_ID> \
+    --data-source-id <DATA_SOURCE_ID> \
+    --region us-east-1 \
+    --profile admin
   ```
-  *Confirm:* DynamoDB tables, `get_employee_record` Lambda, AgentCore Gateway URL, AgentCore Memory ID (with 2 LTM strategies), ECR repos, WAFv2, ACM cert (`ISSUED`), and Route 53 Alias record are live.
+  *Confirm:* `05_*` Managed Bedrock KB ingestion job reaches `COMPLETE`, DynamoDB tables, `get_employee_record` Lambda, AgentCore Gateway URL, AgentCore Memory ID (with 2 LTM strategies), ECR repos, WAFv2, ACM cert (`ISSUED`), and Route 53 Alias record are live.
 
 ---
 
-### Step 3 — Application Code (`app/`), Handbook Data & DynamoDB Seeding
+### Step 3 — Application Code (`app/`) & DynamoDB Seeding
 * **Deliverables:**
-  * Copy Northstar Cloud handbook Markdown files (`01_pto_and_leave.md` .. `04_it_security_and_equipment.md`) into `data/northstar_handbook/`.
   * `requirements-agent.txt`, `requirements-ui.txt`, `requirements-dev.txt`, `.env.example`, `pytest.ini`, `README.md`.
   * `scripts/seed_dynamodb.py`: Seeds the 4 Northstar Cloud employee personas (`E-101`..`E-104`) idempotently into DynamoDB.
-  * `app/config.py` & `app/models.py`: Typed settings loader (including `APP_DEMO_USERS` persona parser) + Pydantic/dataclass response & trace models.
+  * `app/config.py` & `app/models.py`: Typed settings loader (including `BEDROCK_KB_ID` and `APP_DEMO_USERS` persona parser) + Pydantic/dataclass response & trace models.
   * `app/dynamodb_store.py`: DynamoDB operations + atomic `TransactWriteItems` for HITL Approve/Reject + Live DB Inspector snapshot.
-  * `app/policy_search.py` & `app/policy_rules.py`: Local Markdown handbook search + deterministic pure-Python compliance rules.
+  * `app/policy_search.py` & `app/policy_rules.py`: **Bedrock Knowledge Base `retrieve()` client** (with offline local Markdown fallback for unit tests) + deterministic pure-Python compliance rules.
   * `app/tools.py` & `app/agent_service.py`: Strands `@tool` definitions, `MCPClient` + `mcp-proxy-for-aws` SigV4 connection to AgentCore Gateway, `AgentCoreMemorySessionManager` (STM + LTM `RetrievalConfig` for `/preferences/{actorId}/` and `/facts/{actorId}/`, `batch_size=1`), `max_steps` guardrail, and HITL `confirm_action()` handler.
   * `app/agent_server.py`: `BedrockAgentCoreApp` server (`:8080`, `POST /invocations`, `GET /ping`).
   * `app/client.py` & `app/ui.py`: Unified Local/AWS client + Gradio UI with persona-aware multi-user login (`APP_DEMO_USERS`), Employee Selector (locked per employee, unlocked for `admin`), Chat, HITL Approve/Reject Card, Live **Agent Execution Trace**, and collapsible **Live DynamoDB State Inspector**.
 * **Verification Checkpoint (Local PyCharm Mode):**
   1. Add `[profile northstar-05-workload]` (`source_profile = genai-dev`, `role_arn = <WORKLOAD_ROLE_ARN>`) to `~/.aws/config` and verify with `aws sts get-caller-identity --profile northstar-05-workload`.
-  2. Install packages into shared `../.venv` and run `seed_dynamodb.py`.
+  2. Install packages into shared `../.venv`, configure gitignored `.env` (`BEDROCK_KB_ID`, `AGENTCORE_MEMORY_ID`, `AGENTCORE_GATEWAY_URL`, etc.), and run `seed_dynamodb.py`.
   3. Launch `app/agent_server.py` (`:8080`) and `app/ui.py` (`:7860`) in PyCharm / Cygwin (`unset AWS_PROFILE`):
-     * Verify policy Q&A with handbook citations.
+     * Verify policy Q&A retrieves grounded chunks with S3 citations from the **`05_*` Managed Bedrock Knowledge Base**.
      * Verify `get_employee_record` runs through **live AWS AgentCore Gateway (MCP → Lambda → DynamoDB)**.
      * Verify non-compliant expense (e.g., \$88 travel meal without receipt) is blocked deterministically.
      * Verify compliant expense/PTO pauses at **HITL Gate** with **0 DB writes**, **Reject** leaves DB untouched, and **Approve** atomically updates DynamoDB + writes `audit_log`.
@@ -70,9 +85,9 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 ### Step 4 — Automated Offline Tests, Live Integration Tests & Trajectory Eval Scorecard (`tests/`)
 * **Deliverables:**
   * `tests/conftest.py`: Shared fixtures + `moto` DynamoDB test tables.
-  * `tests/test_policy_rules.py`: Exhaustive unit tests for every handbook rule (\$25 receipt, 30-day window, \$75/day meal cap, \$500/90-day stipend, internet bill exclusion, alcohol rule, PTO accrual tiers).
+  * `tests/test_policy_rules.py`: Exhaustive unit tests for every handbook rule (\$25 receipt, 30-day window, \$75/day meal cap, \$500/90-day stipend, internet bill exclusion, alcohol rule, PTO accrual tiers) and Bedrock KB result parsing.
   * `tests/test_agent_unit.py`: Offline mocked tests verifying HITL zero-write-before-approval, Reject leaves balances unchanged, Approve commits atomically + blocks duplicate approvals, `APP_DEMO_USERS` parsing, and `max_steps` termination.
-  * `tests/test_agent_integration.py` (`@pytest.mark.integration`): Live end-to-end tests against real `us-east-1` Bedrock, MCP Gateway, AgentCore Memory, and DynamoDB.
+  * `tests/test_agent_integration.py` (`@pytest.mark.integration`): Live end-to-end tests against real `us-east-1` Managed Bedrock KB, Nova Lite, MCP Gateway, AgentCore Memory, and DynamoDB.
   * `tests/eval_trajectory.json` & `tests/eval_trajectory.py`: Golden multi-step trajectory evaluation runner (modeled after `04_*`'s `eval_judge.py`) grading tool-sequence accuracy, HITL safety gate accuracy, and expected fact grounding with a printed Pass/Fail scorecard.
 * **Cygwin / Bash Verification Checkpoint:**
   ```bash
@@ -81,7 +96,7 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   # 1. Fast offline unit tests (< 2s, $0)
   ../.venv/Scripts/python.exe -m pytest -m "not integration" -v
 
-  # 2. Live AWS trajectory & MCP Gateway integration tests
+  # 2. Live AWS trajectory, KB & MCP Gateway integration tests
   unset AWS_PROFILE
   ../.venv/Scripts/python.exe -m pytest -m integration -v
 
@@ -119,9 +134,9 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   ```
 * **Production End-to-End Verification Checklist:**
   1. Open **`https://ops-agent.<YOUR_DOMAIN>`** from any browser → confirm valid **ACM HTTPS padlock** and **Gradio Multi-User Login Gate**.
-  2. Sign in as **`maya`** (confirm locked to `E-101`) and as **`admin`** (confirm switcher across `E-101`..`E-104`) and run a full HR & Expense workflow (MCP lookup → compliance check → HITL Approve & Reject → cross-session LTM recall).
+  2. Sign in as **`maya`** (confirm locked to `E-101`) and as **`admin`** (confirm switcher across `E-101`..`E-104`) and run a full HR & Expense workflow (Bedrock KB lookup → MCP lookup → compliance check → HITL Approve & Reject → cross-session LTM recall).
   3. Verify **AWS Console** telemetry:
-     * **CloudWatch → GenAI Observability / X-Ray:** live OpenTelemetry traces for Strands + Nova Lite + MCP Gateway.
+     * **CloudWatch → GenAI Observability / X-Ray:** live OpenTelemetry traces for Strands + Nova Lite + Bedrock KB + MCP Gateway.
      * **Bedrock AgentCore → Memory:** inspect STM events and extracted LTM records (`/preferences/E-101/`, `/facts/E-101/`).
      * **AWS WAFv2:** sampled allowed/inspected requests on the ALB Web ACL.
      * **ECS Service → Auto Scaling:** Target Tracking CPU/Memory (> 80%) policies and CloudWatch Alarms active.
@@ -136,4 +151,4 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   export AWS_PROFILE=admin
   terraform destroy -var-file="terraform.tfvars"
   ```
-* **Verification Checkpoint:** Confirm AgentCore Runtime, AgentCore Memory (STM+LTM), AgentCore Gateway, Lambda, DynamoDB tables, ECR repos, ECS Fargate Service, ALB, NAT Gateway, WAFv2 Web ACL, ACM cert, and `ops-agent` DNS record are all deleted (**\$0 ongoing `05_*` cost**), while your root Route 53 Public Hosted Zone remains untouched for future projects.
+* **Verification Checkpoint:** Confirm AgentCore Runtime, AgentCore Memory (STM+LTM), AgentCore Gateway, Lambda, **`05_*` Managed Bedrock Knowledge Base & S3 handbook bucket**, DynamoDB tables, ECR repos, ECS Fargate Service, ALB, NAT Gateway, WAFv2 Web ACL, ACM cert, and `ops-agent` DNS record are all deleted (**\$0 ongoing `05_*` cost**), while your root Route 53 Public Hosted Zone remains untouched for future projects.

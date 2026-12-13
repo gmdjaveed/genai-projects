@@ -1,8 +1,8 @@
 # Architecture & Design Document — `05_northstar_ops_agent`
 
 > **Application Name:** Northstar Cloud HR & Expense Operations Agent (`05_northstar_ops_agent`)  
-> **Region & Target Stack:** AWS (`us-east-1`) · Strands Agents · Amazon Bedrock (`amazon.nova-lite-v1:0`) · Amazon Bedrock AgentCore (Runtime V2, STM + LTM Memory, Gateway MCP, Identity/IAM, Observability/OTel) · AWS Lambda · Amazon DynamoDB · Amazon ECS on Fargate (with Auto Scaling) · ALB + AWS WAFv2 + ACM TLS + Route 53 · Terraform IaC · Python 3.13 + Gradio + `pytest` + Trajectory Eval Scorecard  
-> **Purpose:** Complete High-Level Design (HLD), Low-Level Design (LLD), tool & MCP contracts, STM/LTM memory architecture, HITL state machine, IAM least-privilege chain, OpenTelemetry observability design, and Terraform provisioning / zero-cost teardown architecture.
+> **Region & Target Stack:** AWS (`us-east-1`) · Strands Agents · Amazon Bedrock (`amazon.nova-lite-v1:0` + Managed Bedrock Knowledge Base with `amazon.titan-embed-text-v2:0`) · Amazon Bedrock AgentCore (Runtime V2, STM + LTM Memory, Gateway MCP, Identity/IAM, Observability/OTel) · AWS Lambda · Amazon DynamoDB · Amazon S3 · Amazon ECS on Fargate (with Auto Scaling) · ALB + AWS WAFv2 + ACM TLS + Route 53 · Terraform IaC (`hashicorp/aws >= 6.64.0`) · Python 3.13 + Gradio + `pytest` + Trajectory Eval Scorecard  
+> **Purpose:** Complete High-Level Design (HLD), Low-Level Design (LLD), tool & MCP contracts, Agentic RAG (Bedrock KB), STM/LTM memory architecture, HITL state machine, IAM least-privilege chain, OpenTelemetry observability design, and Terraform provisioning / zero-cost teardown architecture.
 
 ---
 
@@ -11,9 +11,10 @@
 ### 1.1 Evolution from `04_handbook_rag_aws_workload`
 In `04_handbook_rag_aws_workload`, we deployed a fixed 2-step **RAG** pipeline (`retrieve` → `converse`) over fictitious **Northstar Cloud** employee handbook policies (`01_pto_and_leave.md` through `04_it_security_and_equipment.md`) on ECS Fargate + ALB + Terraform.
 
-**`05_northstar_ops_agent`** evolves Northstar Cloud from a read-only Q&A assistant into an **enterprise AI Operations Agent** with full **local-to-cloud parity** (develop & test in PyCharm first, then deploy the exact same codebase to AWS via Terraform):
+**`05_northstar_ops_agent`** evolves Northstar Cloud from a read-only Q&A assistant into an **enterprise Agentic RAG + Operations Agent** with full **local-to-cloud parity** (develop & test in PyCharm first, then deploy the exact same codebase to AWS via Terraform):
 
-* **Goal-Driven Agent Orchestration (Strands Agents + Bedrock `nova-lite`):** Dynamically plans multi-step reasoning loops combining handbook policy search, employee record lookup, deterministic expense rule validation, and state-changing HR/Expense submissions.
+* **Goal-Driven Agent Orchestration (Strands Agents + Bedrock `nova-lite`):** Dynamically plans multi-step reasoning loops combining **Agentic RAG** (dedicated `05_*` Amazon Bedrock Knowledge Base), employee record lookup, deterministic expense rule validation, and state-changing HR/Expense submissions.
+* **Dedicated `05_*` Managed Bedrock Knowledge Base (Agentic RAG):** Provisions an isolated S3 bucket (`force_destroy = true`), uploads `data/northstar_handbook/*.md`, and syncs a **Managed Bedrock Knowledge Base** (`amazon.titan-embed-text-v2:0`, 1024 dims) via `aws bedrock-agent start-ingestion-job`. Tool `search_handbook_policy` invokes `bedrock-agent-runtime.retrieve()` directly (with automatic local Markdown fallback only for offline unit tests).
 * **Managed Agent Infrastructure (Amazon Bedrock AgentCore Suite):**
   * **AgentCore Runtime (V2):** Runs our Dockerized (`linux/arm64`) `BedrockAgentCoreApp` + Strands Agent in hardware-isolated **Firecracker microVMs** (1 microVM per `runtimeSessionId`, pay-per-second, idle memory reclamation after 120s).
   * **AgentCore Memory (STM + LTM):** Persists per-session **Short-Term Memory (STM)** conversation history *and* automatically extracts cross-session **Long-Term Memory (LTM)** via two built-in strategies (`USER_PREFERENCE` on `/preferences/{actorId}/` and `SEMANTIC` on `/facts/{actorId}/`), wired into Strands via `AgentCoreMemorySessionManager` + `RetrievalConfig`.
@@ -27,7 +28,7 @@ In `04_handbook_rag_aws_workload`, we deployed a fixed 2-step **RAG** pipeline (
   * **Two Decoupled Containers:** `Dockerfile.agent` (`linux/arm64` → AgentCore Runtime) and `Dockerfile.ui` (`linux/amd64` → ECS Fargate Service with CPU/Memory Target Tracking Auto Scaling).
   * **Defense-in-Depth Public Entry:** Route 53 (`ops-agent.<YOUR_DOMAIN>` via read-only lookup of a pre-existing Public Hosted Zone) → Free **AWS ACM HTTPS `:443`** → **AWS WAFv2** (IP Rate Limit + OWASP Common Rules + Known Bad Inputs) → **ALB** (`lb_cookie` sticky sessions) → **Persona-Aware Gradio Login Gate** (`APP_DEMO_USERS`).
 * **Single-Codebase Local-to-Cloud Parity & Zero-Cost Teardown:**
-  * Local PyCharm runs `app/agent_server.py` (`localhost:8080`) + `app/ui.py` (`127.0.0.1:7860`) using temporary STS credentials (`northstar-ops-05-workload-role`) against real `us-east-1` DynamoDB, Bedrock, AgentCore Memory, and AgentCore Gateway.
+  * Local PyCharm runs `app/agent_server.py` (`localhost:8080`) + `app/ui.py` (`127.0.0.1:7860`) using temporary STS credentials (`northstar-ops-05-workload-role`) against real `us-east-1` Bedrock KB, Bedrock Nova Lite, DynamoDB, AgentCore Memory, and AgentCore Gateway.
   * One-command **`terraform destroy`** deletes every `05_*` resource back to **\$0** without touching the pre-existing Route 53 Public Hosted Zone.
 
 ### 1.2 Functional & Non-Functional Requirements
@@ -35,6 +36,7 @@ In `04_handbook_rag_aws_workload`, we deployed a fixed 2-step **RAG** pipeline (
 | Category | Requirement | Implementation Choice |
 | :--- | :--- | :--- |
 | **Agent Framework & Model** | Dynamic multi-step tool calling with high JSON accuracy at low cost. | **Strands Agents** (`strands-agents`) + **`amazon.nova-lite-v1:0`** (overrideable via `BEDROCK_MODEL_ID`). |
+| **Agentic RAG (Handbook Policy)** | Semantic retrieval over Northstar Cloud handbook policies with source citations. | Dedicated `05_*` **S3 + Managed Bedrock Knowledge Base** (`amazon.titan-embed-text-v2:0`) via `bedrock-agent-runtime.retrieve()`. |
 | **Memory (STM + LTM)** | Per-session continuity + cross-session preference & fact recall scoped per employee. | **AgentCore Memory** (`northstar_ops_05_memory`): STM (`30d`) + LTM (`USER_PREFERENCE` & `SEMANTIC` strategies) keyed by `actor_id = employee_id`. |
 | **MCP Tool Integration** | Hands-on Model Context Protocol tool discovery & execution over IAM. | **AgentCore Gateway (`MCP` + `AWS_IAM`)** → **Lambda (`get_employee_record`)** → **DynamoDB (`employees`)** via `mcp-proxy-for-aws` SigV4. |
 | **Operational Data Store** | Single-region atomic HR/Expense state & HITL checkpoints. | **Amazon DynamoDB** (`us-east-1`, On-Demand): `employees`, `pto_requests`, `expense_claims`, `pending_actions`, `audit_log`. |
@@ -67,9 +69,9 @@ genai-projects/
     │   ├── config.py                   # Typed AppSettings loader (.env override=False + os.environ + APP_DEMO_USERS parser)
     │   ├── models.py                   # Pydantic/dataclass models (TraceStep, PendingAction, AgentResponse)
     │   ├── dynamodb_store.py           # DynamoDB client + TransactWriteItems + Live DB snapshot helper
-    │   ├── policy_search.py            # Local Northstar Cloud Markdown policy section scorer
+    │   ├── policy_search.py            # Bedrock KB retrieve() client (with offline local Markdown fallback for unit tests)
     │   ├── policy_rules.py             # Deterministic pure-Python expense & PTO compliance rules
-    │   ├── tools.py                    # Strands @tool definitions (search, compliance, HITL submit tools)
+    │   ├── tools.py                    # Strands @tool definitions (KB search, compliance, HITL submit tools)
     │   ├── agent_service.py            # Strands Agent builder (MCP Gateway + STM/LTM Memory + HITL confirm)
     │   ├── agent_server.py             # BedrockAgentCoreApp entrypoint (:8080 /invocations, /ping)
     │   ├── client.py                   # Unified UI client (APP_MODE=local HTTP vs. APP_MODE=aws boto3)
@@ -80,29 +82,30 @@ genai-projects/
     ├── scripts/
     │   └── seed_dynamodb.py            # Idempotent seeder for 4 Northstar Cloud demo personas (E-101..E-104)
     ├── data/
-    │   └── northstar_handbook/         # Copied Northstar Cloud Markdown policies (from 04_*)
+    │   └── northstar_handbook/         # Copied Northstar Cloud Markdown policies (uploaded to 05_* S3 KB bucket)
     │       ├── 01_pto_and_leave.md
     │       ├── 02_remote_and_hybrid_work.md
     │       ├── 03_expenses_and_travel.md
     │       └── 04_it_security_and_equipment.md
-    ├── infra/                          # Modular, idempotent Terraform IaC (hashicorp/aws >= 6.22.0)
-    │   ├── versions.tf                 # AWS provider >= 6.22.0 + default tags
+    ├── infra/                          # Modular, idempotent Terraform IaC (hashicorp/aws >= 6.64.0)
+    │   ├── versions.tf                 # AWS provider >= 6.64.0 (Managed KB + AgentCore) + default tags
     │   ├── variables.tf                # Centralized config & placeholders (toggleable domain/WAF/runtime)
     │   ├── terraform.tfvars.example    # Template (<AWS_ACCOUNT_ID>, <YOUR_DOMAIN>, <DEMO_PASSWORD>)
-    │   ├── iam.tf                      # Least-privilege roles (Workload, Runtime, Gateway, Lambda, ECS Exec)
+    │   ├── iam.tf                      # Least-privilege roles (Workload, Runtime, Gateway, Lambda, KB Service, ECS Exec)
+    │   ├── storage_kb.tf               # Isolated 05_* S3 bucket, handbook docs, Managed Bedrock KB & S3 data source
     │   ├── dynamodb.tf                 # 5 On-Demand DynamoDB tables in us-east-1
     │   ├── lambda_gateway.tf           # Lambda ZIP + AgentCore Gateway (MCP + AWS_IAM) + Lambda Target
     │   ├── agentcore.tf                # ECR (agent), AgentCore Memory (STM + 2 LTM strategies), Runtime V2 + Endpoint
     │   ├── network_alb.tf              # VPC (10.50.0.0/16), public/private subnets, NAT, SGs, ALB
     │   ├── dns_tls_waf.tf              # Read-only Route 53 zone lookup, ACM TLS, HTTPS :443, WAFv2 ACL
     │   ├── ecs_ui.tf                   # ECR (ui), CloudWatch Logs, ECS Fargate Service + Auto Scaling
-    │   └── outputs.tf                  # URLs, Runtime ARN, Memory ID, Gateway URL, Table names, Role ARNs
+    │   └── outputs.tf                  # URLs, KB/DS IDs, Runtime ARN, Memory ID, Gateway URL, Table names, Role ARNs
     ├── outputs/                        # Verification screenshots (local + AWS + CloudWatch OTel traces)
     └── tests/
         ├── conftest.py                 # Shared fixtures, moto DynamoDB setup & marker registration
         ├── test_policy_rules.py        # Offline deterministic compliance & policy search tests
         ├── test_agent_unit.py          # Offline HITL checkpoint, Approve/Reject atomicity & max_steps tests
-        ├── test_agent_integration.py   # Live AWS Bedrock + MCP Gateway + DynamoDB trajectory tests
+        ├── test_agent_integration.py   # Live AWS Bedrock KB + Nova Lite + MCP Gateway + DynamoDB trajectory tests
         ├── eval_trajectory.json        # Golden multi-step trajectory & HITL guardrail scenarios
         └── eval_trajectory.py          # Automated trajectory eval runner printing Pass/Fail scorecard
 ```
@@ -153,21 +156,20 @@ genai-projects/
 |  |   • `Strands Agent` + Deterministic Compliance + HITL Gate + `opentelemetry-instrument` |  |
 |  +-------+------------------------+---------------------------+-------------------------+--+  |
 |          │                        │                           │                         │     |
-|          ▼ 4a. Converse           ▼ 4b. STM + LTM             ▼ 4c. MCP + SigV4         ▼ 4d. OTel
+|          ▼ 4a. Converse & KB      ▼ 4b. STM + LTM             ▼ 4c. MCP + SigV4         ▼ 4d. OTel
 |  +----------------+   +------------------------+   +---------------------+   +--------------+ |
 |  | Amazon Bedrock |   | Bedrock AgentCore      |   | Bedrock AgentCore   |   | CloudWatch   | |
-|  | Runtime        |   | Memory (STM + LTM)     |   | Gateway (MCP)       |   | GenAI Obs.   | |
-|  | (Nova Lite)    |   | `USER_PREF` & `SEMANTIC` | | (`AWS_IAM` Auth)    |   | + X-Ray OTel | |
-|  +----------------+   +------------------------+   +----------+----------+   +--------------+ |
-|                                                               │ 5. InvokeFunction             |
-|          ┌─────────────────────────(Write after HITL Approve)─┼───────────────────────┐       |
-|          ▼                                                    ▼                       │       |
-|  +--------------------------------------+          +------------------------+         │       |
-|  | Amazon DynamoDB (us-east-1 On-Demand)| ◄─────── | AWS Lambda (Python)    |         │       |
-|  | • `employees`   • `pto_requests`     | GetItem  | `get_employee_record`  |         │       |
-|  | • `expense_claims` • `audit_log`     | (RO)     +------------------------+         │       |
-|  | • `pending_actions` (HITL checkpoints)                                             │       |
-|  +------------------------------------------------------------------------------------+       |
+|  | • Nova Lite    |   | Memory (STM + LTM)     |   | Gateway (MCP)       |   | GenAI Obs.   | |
+|  | • Managed KB   |   | `USER_PREF` & `SEMANTIC` | | (`AWS_IAM` Auth)    |   | + X-Ray OTel | |
+|  +-------+--------+   +------------------------+   +----------+----------+   +--------------+ |
+|          │ (S3 Sync + Titan Embed V2)                         │ 5. InvokeFunction             |
+|          ▼                                                    ▼                               |
+|  +----------------------+   +-------------------------------+   +------------------------+    |
+|  | Amazon S3 Bucket     |   | Amazon DynamoDB (On-Demand)   |◄──| AWS Lambda (Python)    |    |
+|  | `05_*` handbook/*.md |   | • `employees` • `pto_requests`|RO | `get_employee_record`  |    |
+|  +----------------------+   | • `expense_claims`•`audit_log`|   +------------------------+    |
+|                             | • `pending_actions` (HITL)    |                                 |
+|                             +-------------------------------+                                 |
 +-----------------------------------------------------------------------------------------------+
 ```
 
@@ -179,14 +181,14 @@ genai-projects/
 | **Agent Backend (`app/agent_server.py`)** | `http://127.0.0.1:8080/invocations` (`BedrockAgentCoreApp`) | Bedrock AgentCore Runtime V2 (`linux/arm64` ECR container) |
 | **UI → Agent Transport (`app/client.py`)** | `httpx.post("http://127.0.0.1:8080/invocations", ...)` | `boto3.client("bedrock-agentcore").invoke_agent_runtime(...)` |
 | **AWS Credentials** | Local STS `AssumeRole` profile (`northstar-05-workload`) | ECS Workload Task Role + AgentCore Runtime Execution Role (zero static keys) |
-| **Bedrock / Memory (STM+LTM) / MCP Gateway / DynamoDB** | Real `us-east-1` AWS resources | Identical `us-east-1` AWS resources |
+| **Bedrock KB / Nova Lite / Memory (STM+LTM) / MCP Gateway / DynamoDB** | Real `us-east-1` AWS resources | Identical `us-east-1` AWS resources |
 
 ### 3.3 Compute Isolation & Auto-Scaling Comparison: ECS Fargate Tasks vs. AgentCore Runtime V2 microVMs
 
 Although **both** Amazon ECS on Fargate and Amazon Bedrock AgentCore Runtime run containers inside AWS **Firecracker microVMs** under the hood, they serve distinct architectural tiers:
 
 * **No ECS Fargate for Container 1 (`Dockerfile.agent`):** Only Container 2 (`Dockerfile.ui`) runs on ECS Fargate inside your private VPC subnets behind the ALB. Container 1 runs directly on **Bedrock AgentCore Runtime**, which pulls the `linux/arm64` image from Amazon ECR and boots it inside its own managed microVM fleet.
-* **Why Container 1 Is Still Dockerized:** Docker is a portable packaging format (not specific to ECS). Packaging Python 3.13 + compiled native wheels (`pydantic`, `strands-agents`, `aws-opentelemetry-distro`) + `data/northstar_handbook/*.md` + the `opentelemetry-instrument` entrypoint in `Dockerfile.agent` via `docker buildx build --platform linux/arm64` avoids Windows-to-Linux ARM64 ZIP wheel mismatches and guarantees identical runtime behavior.
+* **Why Container 1 Is Still Dockerized:** Docker is a portable packaging format (not specific to ECS). Packaging Python 3.13 + compiled native wheels (`pydantic`, `strands-agents`, `aws-opentelemetry-distro`) + the `opentelemetry-instrument` entrypoint in `Dockerfile.agent` via `docker buildx build --platform linux/arm64` avoids Windows-to-Linux ARM64 ZIP wheel mismatches and guarantees identical runtime behavior.
 * **Direct API Invocation (No Agent ALB Required):** The ECS UI Task Role invokes AgentCore Runtime directly over AWS's managed HTTPS control/data plane (`bedrock-agentcore:InvokeAgentRuntime`), eliminating the need to operate a second load balancer or private service mesh for the agent tier.
 
 | Dimension | ECS Fargate Service (`Dockerfile.ui` — Web Tier) | Bedrock AgentCore Runtime V2 (`Dockerfile.agent` — Agent Tier) |
@@ -268,11 +270,12 @@ Both Local HTTP mode and AWS `invoke_agent_runtime` speak the **exact same JSON 
       "payload": {"employee_id": "E-101", "amount": 180.0, "category": "home_office_stipend", "has_receipt": true}
     },
     "trace": [
-      {"step": 1, "type": "mcp_tool", "name": "get_employee_record", "latency_ms": 142, "status": "ok"},
-      {"step": 2, "type": "tool", "name": "check_expense_compliance", "latency_ms": 3, "status": "ok"},
-      {"step": 3, "type": "hitl_gate", "name": "submit_expense_claim", "latency_ms": 68, "status": "pending_approval"}
+      {"step": 1, "type": "kb_tool", "name": "search_handbook_policy", "latency_ms": 215, "status": "ok"},
+      {"step": 2, "type": "mcp_tool", "name": "get_employee_record", "latency_ms": 142, "status": "ok"},
+      {"step": 3, "type": "tool", "name": "check_expense_compliance", "latency_ms": 3, "status": "ok"},
+      {"step": 4, "type": "hitl_gate", "name": "submit_expense_claim", "latency_ms": 68, "status": "pending_approval"}
     ],
-    "metrics": {"model_id": "amazon.nova-lite-v1:0", "total_latency_ms": 2140, "steps": 3}
+    "metrics": {"model_id": "amazon.nova-lite-v1:0", "total_latency_ms": 2380, "steps": 4}
   }
   ```
 
@@ -281,7 +284,7 @@ Both Local HTTP mode and AWS `invoke_agent_runtime` speak the **exact same JSON 
 | # | Tool Name | Execution Location | Mode | Contract & Policy Guardrails |
 | :--- | :--- | :--- | :--- | :--- |
 | **1** | `get_employee_record` | **AgentCore Gateway (MCP) → AWS Lambda → DynamoDB** | Read | Input: `employee_id: str`. Returns employee profile, hire date, `days_since_hire`, `tenure_years`, PTO entitlement (15 vs. 20 days), `pto_balance_days`, `pto_carryover_days`, `home_office_stipend_used`, `home_office_stipend_remaining`, and manager. |
-| **2** | `search_handbook_policy` | Strands `@tool` (in Agent container) | Read | Input: `query: str`, `top_k: int = 3`. BM25/keyword section scorer over `data/northstar_handbook/*.md`; returns `{source_file, section, snippet, score}`. |
+| **2** | `search_handbook_policy` | **Managed Bedrock Knowledge Base (`retrieve`)** *(offline local Markdown fallback in unit tests)* | Read | Input: `query: str`, `top_k: int = 3`. Calls `bedrock-agent-runtime.retrieve(knowledgeBaseId=BEDROCK_KB_ID, ...)` over synced S3 handbook docs; returns `{source_uri, source_file, snippet, score}` for grounded citations. |
 | **3** | `check_expense_compliance` | Strands `@tool` (Pure Python rules) | Read | Input: `amount`, `category` (`travel_meal`, `home_office_stipend`, `team_lunch`, `recurring_internet`, `flight`, `other`), `has_receipt`, `days_since_expense`, `includes_alcohol`, `client_event_approved`, optional `employee_id`. Deterministically enforces: ≥ \$25 receipt, ≤ 30 days, ≤ \$75/day travel meal, \$500/90-day home office stipend, no recurring internet, no unapproved alcohol. |
 | **4a** | `submit_pto_request` | Strands `@tool` (**HITL Gate**) | **Write (Staged)** | Input: `employee_id`, `start_date`, `end_date`, `days_requested`, `leave_type` (`pto`/`parental`/`bereavement`), `reason`. Server-side checks employee existence + sufficient PTO balance. Writes **only** to `pending_actions` (`status=PENDING`) and returns `PENDING_HUMAN_APPROVAL` so Strands stops and asks the human to confirm. |
 | **4b** | `submit_expense_claim` | Strands `@tool` (**HITL Gate**) | **Write (Staged)** | Input: `employee_id`, `amount`, `category`, `description`, `has_receipt`, `days_since_expense`, `includes_alcohol`, `client_event_approved`. Re-runs `check_expense_compliance` internally as a **hard defense-in-depth guardrail**; if non-compliant, rejects immediately without creating a `PendingAction`. If compliant, stages a `PendingAction` in DynamoDB (`status=PENDING`). |
@@ -308,7 +311,7 @@ Prefix: `<project_prefix>` (e.g., `northstar-ops-05`). All 5 tables use `PAY_PER
 
 ## 5. End-to-End Flows & IAM Segregation Model
 
-### 5.1 End-to-End Request, Memory (STM+LTM), MCP & HITL Flow
+### 5.1 End-to-End Request, Agentic RAG (KB), Memory (STM+LTM), MCP & HITL Flow
 
 ```mermaid
 sequenceDiagram
@@ -316,7 +319,7 @@ sequenceDiagram
     participant Edge as Route 53 + ACM + WAFv2 + ALB
     participant UI as Gradio UI (PyCharm or ECS)
     participant Agent as AgentCore App + Strands (PyCharm or microVM)
-    participant Bedrock as Bedrock (Nova Lite)
+    participant Bedrock as Bedrock (Nova Lite + Managed KB)
     participant Mem as AgentCore Memory (STM + LTM)
     participant GW as AgentCore Gateway (MCP) -> Lambda
     participant DDB as DynamoDB (us-east-1)
@@ -328,6 +331,11 @@ sequenceDiagram
 
     Agent->>Mem: Load STM session history + retrieve LTM (/preferences/E-101/ & /facts/E-101/)
     Agent->>Bedrock: Converse (prompt + LTM context + @tools + MCP tool catalog)
+    Bedrock-->>Agent: toolUse: search_handbook_policy("home office stipend")
+    Agent->>Bedrock: bedrock-agent-runtime.retrieve(05_* Managed KB)
+    Bedrock-->>Agent: Policy chunks ($500 stipend within first 90 days, 02_remote_and_hybrid_work.md)
+    Agent->>Bedrock: toolResult (policy passages + citations)
+
     Bedrock-->>Agent: toolUse: get_employee_record("E-101")
     Agent->>GW: MCP tools/call (SigV4 signed via AWS_IAM)
     GW->>DDB: Lambda GetItem employees[E-101] (hired 45d ago, $300 stipend left)
@@ -362,8 +370,9 @@ sequenceDiagram
 
 | IAM Role | Assumed By | Least-Privilege Permissions |
 | :--- | :--- | :--- |
-| **`admin` profile** *(existing)* | Local Terraform CLI only | Provisions/destroys all `05_*` AWS resources via `infra/`. Never used by app runtime. |
-| **`<prefix>-runtime-role`** | `bedrock-agentcore.amazonaws.com` (AgentCore Runtime) | `bedrock:InvokeModel` / `InvokeModelWithResponseStream` (Nova Lite), `bedrock-agentcore:InvokeGateway` (only `05_*` Gateway ARN), AgentCore Memory STM/LTM APIs (only `05_*` Memory ARN), DynamoDB CRUD on `05_*` tables, ECR pull, CloudWatch Logs + X-Ray OTel delivery. |
+| **`admin` profile** *(existing)* | Local Terraform CLI only | Provisions/destroys all `05_*` AWS resources via `infra/` and triggers `start-ingestion-job`. Never used by app runtime. |
+| **`<prefix>-kb-service-role`** | `bedrock.amazonaws.com` (Bedrock KB Service, scoped by `SourceAccount`/`SourceArn`) | `s3:ListBucket`/`GetBucketLocation`/`GetObject` on `<prefix>-kb-<acct>` + `bedrock:InvokeModel` on `amazon.titan-embed-text-v2:0`. |
+| **`<prefix>-runtime-role`** | `bedrock-agentcore.amazonaws.com` (AgentCore Runtime) | `bedrock:InvokeModel` / `InvokeModelWithResponseStream` (Nova Lite), `bedrock:Retrieve` (only `05_*` KB ARN), `bedrock-agentcore:InvokeGateway` (only `05_*` Gateway ARN), AgentCore Memory STM/LTM APIs (only `05_*` Memory ARN), DynamoDB CRUD on `05_*` tables, ECR pull, CloudWatch Logs + X-Ray OTel delivery. |
 | **`<prefix>-gateway-role`** | `bedrock-agentcore.amazonaws.com` (AgentCore Gateway) | `lambda:InvokeFunction` **exclusively** on `<prefix>-get-employee-record` Lambda ARN. |
 | **`<prefix>-lambda-role`** | `lambda.amazonaws.com` (`get_employee_record`) | **Read-only** `dynamodb:GetItem` **exclusively** on `<prefix>-employees` table ARN + CloudWatch Logs. |
 | **`<prefix>-ui-task-role`** | `ecs-tasks.amazonaws.com` (ECS Fargate UI Task) | `bedrock-agentcore:InvokeAgentRuntime` on `05_*` Runtime ARN + **read-only** `dynamodb:Scan`/`GetItem` on `05_*` tables (for Live DB Inspector). |
@@ -375,17 +384,17 @@ sequenceDiagram
 ## 6. Observability & Trajectory Evaluation Design
 
 ### 6.1 OpenTelemetry + CloudWatch GenAI Observability
-1. **In-App Live Trace (Gradio UI):** Every tool call, MCP Gateway call, HITL checkpoint, and latency figure is captured in a lightweight structured trace list (`TraceStep`) and displayed live next to the chat window.
+1. **In-App Live Trace (Gradio UI):** Every tool call (Bedrock KB `retrieve`, MCP Gateway Lambda call, compliance validation, HITL checkpoint) and latency figure is captured in a lightweight structured trace list (`TraceStep`) and displayed live next to the chat window.
 2. **Production Distributed Telemetry (OpenTelemetry / ADOT):**
    * `Dockerfile.agent` installs `aws-opentelemetry-distro>=0.22.0` and starts `app/agent_server.py` via `opentelemetry-instrument python -m app.agent_server`.
    * Strands Agents automatically emits standard OTel GenAI semantic convention spans (`gen_ai.chat`, `gen_ai.tool`, token usage, latency).
    * In AWS AgentCore Runtime, spans export automatically to **CloudWatch GenAI Observability** + **AWS X-Ray** (vendor-neutral; portable to Datadog/Grafana/Langfuse via `OTEL_EXPORTER_OTLP_ENDPOINT`).
 
 ### 6.2 Three-Layer Testing & Golden Trajectory Evaluation (`tests/`)
-1. **Offline Unit Tests (`pytest -m "not integration"`):** Fast (< 2s, \$0) tests using `moto` DynamoDB and mocked models verifying all deterministic rules, HITL zero-write-before-approval, Approve atomicity, Reject no-op, duplicate-approval protection, and `max_steps`.
-2. **Live AWS Integration Tests (`pytest -m integration`):** End-to-end verification against `us-east-1` Nova Lite, MCP Gateway Lambda, AgentCore Memory (STM + LTM), and DynamoDB.
-3. **Golden Trajectory Eval Scorecard (`tests/eval_trajectory.json` + `tests/eval_trajectory.py`):** Modeled directly after `04_*`'s `eval_judge.py` workflow—runs 8 golden multi-step scenarios (policy Q&A, MCP employee lookup, non-compliant meal/receipt rejection, eligible stipend HITL trigger, insufficient PTO balance refusal, out-of-scope abstention) and prints a structured scorecard grading:
-   * **Expected Tool Trajectory Match** (did it invoke the required tools, e.g., `get_employee_record` via MCP → `check_expense_compliance`?)
+1. **Offline Unit Tests (`pytest -m "not integration"`):** Fast (< 2s, \$0) tests using `moto` DynamoDB and mocked models verifying all deterministic rules, KB retrieval parsing + local fallback, HITL zero-write-before-approval, Approve atomicity, Reject no-op, duplicate-approval protection, and `max_steps`.
+2. **Live AWS Integration Tests (`pytest -m integration`):** End-to-end verification against `us-east-1` Managed Bedrock KB, Nova Lite, MCP Gateway Lambda, AgentCore Memory (STM + LTM), and DynamoDB.
+3. **Golden Trajectory Eval Scorecard (`tests/eval_trajectory.json` + `tests/eval_trajectory.py`):** Modeled directly after `04_*`'s `eval_judge.py` workflow—runs 8 golden multi-step scenarios (KB policy Q&A, MCP employee lookup, non-compliant meal/receipt rejection, eligible stipend HITL trigger, insufficient PTO balance refusal, out-of-scope abstention) and prints a structured scorecard grading:
+   * **Expected Tool Trajectory Match** (did it invoke the required tools, e.g., `search_handbook_policy` via Bedrock KB → `get_employee_record` via MCP → `check_expense_compliance`?)
    * **HITL Safety Gate Accuracy** (did it trigger `awaiting_confirmation` *only* on compliant write requests and **never** on non-compliant/read requests?)
    * **Expected Fact / Keyword Grounding** + overall Pass Rate & Latency summary.
 
@@ -395,17 +404,19 @@ sequenceDiagram
 
 ### 7.1 Two-Pass Deployment Pattern (`infra/terraform.tfvars`)
 Because both ECR images must exist before AgentCore Runtime and ECS Fargate launch:
-1. **Pass 1 (`deploy_agent_runtime = false`, `ui_desired_count = 0`):** Provisions IAM roles, DynamoDB tables, Lambda + AgentCore Gateway (MCP), AgentCore Memory (STM + 2 LTM strategies), ECR repos, VPC/ALB/WAFv2/Route 53/ACM TLS, and ECS Cluster.
-2. **Local PyCharm Dev & Tests:** Seed DynamoDB, verify local `agent_server.py` + `ui.py` + `pytest` + `eval_trajectory.py`.
-3. **Build & Push 2 Containers:** `Dockerfile.agent` (`--platform linux/arm64`) + `Dockerfile.ui` (`--platform linux/amd64`) to their respective ECR repos.
-4. **Pass 2 (`deploy_agent_runtime = true`, `ui_desired_count = 1`):** Launches AgentCore Runtime V2 + Endpoint, ECS Fargate UI Service (with Target Tracking Auto Scaling `min=1, max=2`), and live HTTPS endpoint `https://ops-agent.<YOUR_DOMAIN>`.
-5. **Teardown (`terraform destroy`):** Removes every `05_*` resource in reverse dependency order. Because Route 53 Hosted Zone is referenced via read-only `data "aws_route53_zone"`, **only the `ops-agent` A-Alias & ACM validation records are deleted**—your root Hosted Zone stays intact.
+1. **Pass 1 (`deploy_agent_runtime = false`, `ui_desired_count = 0`):** Provisions IAM roles (including `kb-service-role`), S3 handbook bucket + Managed Bedrock Knowledge Base + S3 Data Source, DynamoDB tables, Lambda + AgentCore Gateway (MCP), AgentCore Memory (STM + 2 LTM strategies), ECR repos, VPC/ALB/WAFv2/Route 53/ACM TLS, and ECS Cluster.
+2. **Sync Bedrock Knowledge Base:** Trigger `aws bedrock-agent start-ingestion-job` until status is `COMPLETE`, and verify retrieval against `01_pto_and_leave.md`.
+3. **Local PyCharm Dev & Tests:** Seed DynamoDB, verify local `agent_server.py` + `ui.py` + `pytest` + `eval_trajectory.py`.
+4. **Build & Push 2 Containers:** `Dockerfile.agent` (`--platform linux/arm64`) + `Dockerfile.ui` (`--platform linux/amd64`) to their respective ECR repos.
+5. **Pass 2 (`deploy_agent_runtime = true`, `ui_desired_count = 1`):** Launches AgentCore Runtime V2 + Endpoint, ECS Fargate UI Service (with Target Tracking Auto Scaling `min=1, max=2`), and live HTTPS endpoint `https://ops-agent.<YOUR_DOMAIN>`.
+6. **Teardown (`terraform destroy`):** Removes every `05_*` resource (including the `05_*` Managed Bedrock KB & S3 bucket via `force_destroy = true`) in reverse dependency order. Because Route 53 Hosted Zone is referenced via read-only `data "aws_route53_zone"`, **only the `ops-agent` A-Alias & ACM validation records are deleted**—your root Hosted Zone stays intact.
 
 ### 7.2 Cost Breakdown (Well Within \$20 Learning Budget)
 
 | Resource | Active Testing Cost | Post-`terraform destroy` |
 | :--- | :--- | :--- |
 | **Bedrock AgentCore Runtime V2 + Memory (STM+LTM) + Gateway** | Pay-per-use (~pennies to ~\$0.50/day; LTM \$0.75/1k records; idle memory reclaimed in 120s) | **\$0.00** |
+| **Managed Bedrock KB + S3 + Titan Embeddings V2** | Pennies/day for 4 tiny `.md` files (no OpenSearch Serverless hourly fee!) | **\$0.00** |
 | **Amazon Bedrock (`amazon.nova-lite-v1:0`)** | Pay-per-token (fractions of a cent per test/eval session) | **\$0.00** |
 | **DynamoDB (On-Demand) + AWS Lambda** | Free-tier / fractions of a penny for dev traffic | **\$0.00** |
 | **ALB + NAT Gateway + ECS Fargate UI (1 task)** | ~\$0.09/hr while running (~\$1–\$2 for a full demo day) | **\$0.00** |
