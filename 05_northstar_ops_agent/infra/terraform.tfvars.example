@@ -1,0 +1,36 @@
+# Copy this file to `terraform.tfvars` (gitignored) and replace placeholder values
+# before running `terraform plan`, `terraform apply`, or `terraform destroy`.
+# NEVER commit real AWS account IDs, domain names, or passwords to Git.
+
+aws_region          = "us-east-1"
+aws_account_id      = "<AWS_ACCOUNT_ID>"
+project_prefix      = "northstar-ops-05"
+allowed_cidr        = "0.0.0.0/0" # Or restrict to "<YOUR_PUBLIC_IP>/32"
+vpc_cidr            = "10.50.0.0/16"
+handbook_s3_prefix  = "handbook"
+handbook_local_dir  = "../data/northstar_handbook"
+embedding_model_id  = "amazon.titan-embed-text-v2:0"
+foundation_model_id = "amazon.nova-lite-v1:0"
+judge_model_id      = "amazon.nova-pro-v1:0"
+bedrock_num_results = 3
+
+# Pass 1 defaults: provision base cloud stack + ECR repos first.
+# In Pass 2 (after pushing ARM64 agent + AMD64 UI images), override via CLI:
+#   terraform apply -var-file="terraform.tfvars" -var="deploy_agent_runtime=true" -var="ui_desired_count=1"
+deploy_agent_runtime = false
+ui_desired_count     = 0
+ui_max_capacity      = 2
+
+# Custom HTTPS domain (references pre-existing Route 53 Public Hosted Zone read-only)
+domain_name    = "<YOUR_DOMAIN>"
+subdomain      = "ops-agent"
+enable_waf     = true
+waf_rate_limit = 100
+
+# Persona-aware multi-user Gradio login (set strong demo password in local terraform.tfvars)
+app_demo_users = "maya:<DEMO_PASSWORD>,marcus:<DEMO_PASSWORD>,priya:<DEMO_PASSWORD>,devon:<DEMO_PASSWORD>,admin:<DEMO_PASSWORD>"
+
+# IAM principal ARNs allowed to assume northstar-ops-05-workload-role from local PyCharm/CLI
+workload_assume_role_principals = [
+  "arn:aws:iam::<AWS_ACCOUNT_ID>:user/genai-local-dev"
+]
