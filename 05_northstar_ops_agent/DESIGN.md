@@ -301,6 +301,84 @@ Prefix: `<project_prefix>` (e.g., `northstar-ops-05`). All 5 tables use `PAY_PER
 | `<prefix>-pending-actions` | `action_id` (S) | `session_id`, `employee_id`, `tool_name`, `payload_json`, `summary`, `status` (`PENDING`/`APPROVED`/`REJECTED`), `created_at`, `ttl_epoch` | Created by HITL write tools; conditionally updated (`status = PENDING`) on Approve/Reject to prevent double-submission. |
 | `<prefix>-audit-log` | `audit_id` (S) | `timestamp`, `session_id`, `action_id`, `employee_id`, `event_type`, `decision`, `details_json` | Immutable audit trail written on every HITL Approve or Reject. |
 
+#### Logical ER Diagram (Application-Enforced Relationships)
+*(DynamoDB is NoSQL and does not enforce foreign keys or SQL `JOIN`s; relationships below are logical references enforced by Python and atomic DynamoDB `TransactWriteItems`, paired with the Access-Pattern table above.)*
+
+```mermaid
+erDiagram
+    EMPLOYEES {
+        string employee_id PK "e.g. E-101"
+        string name
+        string role
+        string department
+        string manager_name
+        string hire_date "ISO YYYY-MM-DD"
+        number pto_balance_days
+        number pto_carryover_days
+        number home_office_stipend_limit
+        number home_office_stipend_used
+    }
+
+    PENDING_ACTIONS {
+        string action_id PK "e.g. ACT-9f2c1b"
+        string session_id
+        string employee_id FK "logical ref"
+        string tool_name "submit_pto_request or submit_expense_claim"
+        string payload_json
+        string summary
+        string status "PENDING, APPROVED, or REJECTED"
+        string created_at
+        number ttl_epoch "DynamoDB TTL auto-expiry"
+    }
+
+    PTO_REQUESTS {
+        string request_id PK "e.g. PTO-1001"
+        string employee_id FK "logical ref"
+        string start_date
+        string end_date
+        number days_requested
+        string leave_type "pto, parental, or bereavement"
+        string reason
+        string status "APPROVED"
+        string created_at
+    }
+
+    EXPENSE_CLAIMS {
+        string claim_id PK "e.g. EXP-1001"
+        string employee_id FK "logical ref"
+        number amount
+        string category
+        string description
+        boolean has_receipt
+        string status "APPROVED"
+        string created_at
+    }
+
+    AUDIT_LOG {
+        string audit_id PK "e.g. AUD-1001"
+        string timestamp
+        string session_id
+        string action_id FK "logical ref"
+        string employee_id FK "logical ref"
+        string event_type "HITL_DECISION"
+        string decision "APPROVE or REJECT"
+        string details_json
+    }
+
+    EMPLOYEES ||--o{ PENDING_ACTIONS : "stages HITL action"
+    EMPLOYEES ||--o{ PTO_REQUESTS : "owns approved PTO"
+    EMPLOYEES ||--o{ EXPENSE_CLAIMS : "owns approved claims"
+    EMPLOYEES ||--o{ AUDIT_LOG : "subject of audit"
+    PENDING_ACTIONS ||--o{ AUDIT_LOG : "logged on Approve or Reject"
+    PENDING_ACTIONS |o--o| PTO_REQUESTS : "commits on Approve"
+    PENDING_ACTIONS |o--o| EXPENSE_CLAIMS : "commits on Approve"
+```
+
+#### How the HITL Transaction Ties Them Together
+* **Before Human Approval:** Write tools touch **only** `PENDING_ACTIONS` (`status = PENDING`). Zero rows are written to `PTO_REQUESTS`, `EXPENSE_CLAIMS`, or `EMPLOYEES`.
+* **On Human Click → `APPROVE`:** One atomic DynamoDB **`TransactWriteItems`** updates `PENDING_ACTIONS` (`ConditionExpression: status = PENDING` → `APPROVED`), inserts into `PTO_REQUESTS` *or* `EXPENSE_CLAIMS`, updates the employee's balance on `EMPLOYEES`, and appends an immutable record to `AUDIT_LOG`.
+* **On Human Click → `REJECT`:** Conditionally marks `PENDING_ACTIONS` → `REJECTED` and writes an immutable entry to `AUDIT_LOG` (**zero** writes to `EMPLOYEES`, `PTO_REQUESTS`, or `EXPENSE_CLAIMS`).
+
 ### 4.6 Seeded Demo Personas (`scripts/seed_dynamodb.py`)
 * **`E-101` Maya Lin** (`maya` — Software Engineer, hired 45 days ago) — 15-day PTO tier, 10.5 PTO days left, \$200/\$500 stipend used (**\$300 remaining** — ideal for eligible \$180 chair vs. over-limit \$350 desk tests).
 * **`E-102` Marcus Vance** (`marcus` — Staff Engineer, 3.5 years tenure) — 20-day PTO tier, 14.0 PTO days + 3.0 Q1 carryover days, > 90 days tenure (home office stipend window expired).
