@@ -67,7 +67,7 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   * `app/config.py` & `app/models.py`: Typed settings loader (including `BEDROCK_KB_ID` and `APP_DEMO_USERS` persona parser) + Pydantic/dataclass response & trace models.
   * `app/dynamodb_store.py`: DynamoDB operations + atomic `TransactWriteItems` for HITL Approve/Reject + Live DB Inspector snapshot.
   * `app/policy_search.py` & `app/policy_rules.py`: **Bedrock Knowledge Base `retrieve()` client** (with offline local Markdown fallback for unit tests) + deterministic pure-Python compliance rules.
-  * `app/tools.py` & `app/agent_service.py`: Strands `@tool` definitions, `MCPClient` + `mcp-proxy-for-aws` SigV4 connection to AgentCore Gateway, `AgentCoreMemorySessionManager` (STM + LTM `RetrievalConfig` for `/preferences/{actorId}/` and `/facts/{actorId}/`, `batch_size=1`), `max_steps` guardrail, and HITL `confirm_action()` handler.
+  * `app/tools.py` & `app/agent_service.py`: Strands `@tool` definitions, `MCPClient` + `mcp-proxy-for-aws` SigV4 connection to AgentCore Gateway, `AgentCoreMemorySessionManager` (STM + LTM `RetrievalConfig` for `/preferences/{actorId}/` and `/facts/{actorId}/`, `batch_size=1`), `max_steps` loop guardrail, **server-side cross-employee authorization hook** (blocks prompt-injected cross-employee tool calls & HITL confirmations for non-admin personas), and HITL `confirm_action()` handler.
   * `app/agent_server.py`: `BedrockAgentCoreApp` server (`:8080`, `POST /invocations`, `GET /ping`).
   * `app/client.py` & `app/ui.py`: Unified Local/AWS client + Gradio UI with persona-aware multi-user login (`APP_DEMO_USERS`), Employee Selector (locked per employee, unlocked for `admin`), Chat, HITL Approve/Reject Card, Live **Agent Execution Trace**, and collapsible **Live DynamoDB State Inspector**.
 * **Verification Checkpoint (Local PyCharm Mode):**
@@ -86,7 +86,7 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 * **Deliverables:**
   * `tests/conftest.py`: Shared fixtures + `moto` DynamoDB test tables.
   * `tests/test_policy_rules.py`: Exhaustive unit tests for every handbook rule (\$25 receipt, 30-day window, \$75/day meal cap, \$500/90-day stipend, internet bill exclusion, alcohol rule, PTO accrual tiers) and Bedrock KB result parsing.
-  * `tests/test_agent_unit.py`: Offline mocked tests verifying HITL zero-write-before-approval, Reject leaves balances unchanged, Approve commits atomically + blocks duplicate approvals, `APP_DEMO_USERS` parsing, and `max_steps` termination.
+  * `tests/test_agent_unit.py`: Offline mocked tests verifying HITL zero-write-before-approval, Reject leaves balances unchanged, Approve commits atomically + blocks duplicate approvals, `APP_DEMO_USERS` parsing, **server-side cross-employee access blocking** (non-admin `E-101` blocked from querying/confirming `E-102`), and `max_steps` termination.
   * `tests/test_agent_integration.py` (`@pytest.mark.integration`): Live end-to-end tests against real `us-east-1` Managed Bedrock KB, Nova Lite, MCP Gateway, AgentCore Memory, and DynamoDB.
   * `tests/eval_trajectory.json` & `tests/eval_trajectory.py`: Hybrid multi-step trajectory + LLM-as-a-Judge evaluation runner (modeled after `04_*`'s `eval_judge.py`) grading tool-sequence accuracy, HITL safety gate accuracy, expected fact grounding, and optional `--with-judge` semantic groundedness/completeness via **`amazon.nova-pro-v1:0`**.
 * **Cygwin / Bash Verification Checkpoint:**
