@@ -74,6 +74,7 @@ Terraform dynamically resolves each newly created AWS resource attribute and inj
 | `DDB_EXPENSE_CLAIMS_TABLE` | `aws_dynamodb_table.expense_claims.name` | `northstar-ops-05-expense-claims` |
 | `DDB_PENDING_ACTIONS_TABLE` | `aws_dynamodb_table.pending_actions.name` | `northstar-ops-05-pending-actions` |
 | `DDB_AUDIT_LOG_TABLE` | `aws_dynamodb_table.audit_log.name` | `northstar-ops-05-audit-log` |
+| `MAX_AGENT_STEPS` | `"6"` | Hard single-turn tool-loop circuit breaker |
 | `AGENT_OBSERVABILITY_ENABLED` | `"true"` | Enables ADOT OpenTelemetry export to CloudWatch + X-Ray |
 
 ### 3.2 Container 2 — ECS Fargate Gradio UI ([`infra/ecs_ui.tf`](../infra/ecs_ui.tf))

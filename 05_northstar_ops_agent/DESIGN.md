@@ -45,7 +45,7 @@ In `04_handbook_rag_aws_workload`, we deployed a fixed 2-step **RAG** pipeline (
 | **Observability** | Live UI trace + production distributed telemetry. | Gradio **Agent Execution Trace** panel + **OpenTelemetry (`aws-opentelemetry-distro>=0.22.0`)** → CloudWatch GenAI Observability + X-Ray. |
 | **Public Edge Security** | Safe temporary public sharing with multi-persona login isolation. | **Route 53** + **ACM HTTPS `:443`** + **WAFv2** (Rate Limit + Managed Rules) + **Gradio Multi-User Auth** (`APP_DEMO_USERS`). |
 | **Auto Scaling** | Hands-on ECS scaling + serverless microVM scaling. | ECS Fargate **Target Tracking Auto Scaling** (CPU > 80% & Memory > 80%, `min=1, max=2`) + AgentCore microVMs (per-session auto-scaling). |
-| **Testing & Evals** | Fast offline tests, live integration tests, and trajectory scorecard. | `pytest -m "not integration"` (< 2s, \$0) + `pytest -m integration` + **`tests/eval_trajectory.py`** golden scorecard runner. |
+| **Testing & Evals** | Fast offline tests, live integration tests, and trajectory scorecard. | `pytest -m "not integration"` (< 2s, \$0) + `pytest -m integration` + **`tests/eval_trajectory.py`** hybrid scorecard (deterministic trajectory/HITL + optional `--with-judge` via `amazon.nova-pro-v1:0`). |
 
 ---
 
@@ -57,6 +57,7 @@ genai-projects/
     ├── DESIGN.md                       # This HLD, LLD, contracts, IAM & cost document
     ├── IMPLEMENTATION_PLAN.md          # Step-by-step execution & verification roadmap
     ├── README.md                       # Concise Cygwin/Bash CLI runbook & teardown checklist
+    ├── documents/                      # Deep-dive reference guides (MCP, Memory STM+LTM, ACM/ALB, Evals, max_steps, Env, Cognito) & diagrams
     ├── Dockerfile.agent                # Container 1 (linux/arm64) -> ECR -> AgentCore Runtime V2
     ├── Dockerfile.ui                   # Container 2 (linux/amd64) -> ECR -> ECS Fargate UI
     ├── .dockerignore                   # Excludes .venv, .env, .git, infra state & tests
@@ -89,10 +90,11 @@ genai-projects/
     │       ├── 03_expenses_and_travel.md
     │       └── 04_it_security_and_equipment.md
     ├── infra/                          # Modular, idempotent Terraform IaC (hashicorp/aws >= 6.64.0)
+    │   ├── README.md                   # Dedicated Terraform Pass-1/KB-Sync/Pass-2/Teardown execution runbook
     │   ├── versions.tf                 # AWS provider >= 6.64.0 (Managed KB + AgentCore) + default tags
     │   ├── variables.tf                # Centralized config & placeholders (toggleable domain/WAF/runtime)
     │   ├── terraform.tfvars.example    # Template (<AWS_ACCOUNT_ID>, <YOUR_DOMAIN>, <DEMO_PASSWORD>)
-    │   ├── iam.tf                      # Least-privilege roles (Workload, Runtime, Gateway, Lambda, KB Service, ECS Exec)
+    │   ├── iam.tf                      # 7 least-privilege roles (KB Service, Runtime, Gateway, Lambda, UI Task, ECS Exec, Workload)
     │   ├── storage_kb.tf               # Isolated 05_* S3 bucket, handbook docs, Managed Bedrock KB & S3 data source
     │   ├── dynamodb.tf                 # 5 On-Demand DynamoDB tables in us-east-1
     │   ├── lambda_gateway.tf           # Lambda ZIP + AgentCore Gateway (MCP + AWS_IAM) + Lambda Target
@@ -292,7 +294,7 @@ Both Local HTTP mode and AWS `invoke_agent_runtime` speak the **exact same JSON 
 
 | # | Tool Name | Execution Location | Mode | Contract & Policy Guardrails |
 | :--- | :--- | :--- | :--- | :--- |
-| **1** | `get_employee_record` | **AgentCore Gateway (MCP) → AWS Lambda → DynamoDB** | Read | Input: `employee_id: str`. Returns employee profile, hire date, `days_since_hire`, `tenure_years`, PTO entitlement (15 vs. 20 days), `pto_balance_days`, `pto_carryover_days`, `home_office_stipend_used`, `home_office_stipend_remaining`, and manager. |
+| **1** | `get_employee_record` | **AgentCore Gateway (MCP) → AWS Lambda → DynamoDB** | Read | Input: `employee_id: str`. Returns employee profile, hire date, `days_since_hire`, `tenure_years`, PTO entitlement (15 vs. 20 days), `pto_balance_days`, `pto_carryover_days`, `home_office_stipend_used`, `home_office_stipend_remaining`, `home_office_stipend_window_eligible`, and manager. |
 | **2** | `search_handbook_policy` | **Managed Bedrock Knowledge Base (`retrieve`)** *(offline local Markdown fallback in unit tests)* | Read | Input: `query: str`, `top_k: int = 3`. Calls `bedrock-agent-runtime.retrieve(knowledgeBaseId=BEDROCK_KB_ID, ...)` over synced S3 handbook docs; returns `{source_uri, source_file, snippet, score}` for grounded citations. |
 | **3** | `check_expense_compliance` | Strands `@tool` (Pure Python rules) | Read | Input: `amount`, `category` (`travel_meal`, `home_office_stipend`, `team_lunch`, `recurring_internet`, `flight`, `other`), `has_receipt`, `days_since_expense`, `includes_alcohol`, `client_event_approved`, optional `employee_id`. Deterministically enforces: ≥ \$25 receipt, ≤ 30 days, ≤ \$75/day travel meal, \$500/90-day home office stipend, no recurring internet, no unapproved alcohol. |
 | **4a** | `submit_pto_request` | Strands `@tool` (**HITL Gate**) | **Write (Staged)** | Input: `employee_id`, `start_date`, `end_date`, `days_requested`, `leave_type` (`pto`/`parental`/`bereavement`), `reason`. Server-side checks employee existence + sufficient PTO balance. Writes **only** to `pending_actions` (`status=PENDING`) and returns `PENDING_HUMAN_APPROVAL` so Strands stops and asks the human to confirm. |
@@ -464,7 +466,7 @@ sequenceDiagram
 | **`<prefix>-lambda-role`** | `lambda.amazonaws.com` (`get_employee_record`) | **Read-only** `dynamodb:GetItem` **exclusively** on `<prefix>-employees` table ARN + CloudWatch Logs. |
 | **`<prefix>-ui-task-role`** | `ecs-tasks.amazonaws.com` (ECS Fargate UI Task) | `bedrock-agentcore:InvokeAgentRuntime` on `05_*` Runtime ARN + **read-only** `dynamodb:Scan`/`GetItem` on `05_*` tables (for Live DB Inspector). |
 | **`<prefix>-ecs-exec-role`** | `ecs-tasks.amazonaws.com` (ECS Fargate Agent) | Managed `AmazonECSTaskExecutionRolePolicy` (ECR image pull + `/ecs/<prefix>-ui` CloudWatch logs). |
-| **`<prefix>-workload-role`** | Local STS `AssumeRole` (`genai-dev` → PyCharm) | Combines Runtime + UI read permissions so local PyCharm can test `agent_server.py` + `ui.py` + `pytest -m integration` + `eval_trajectory.py` with temporary `ASIA...` credentials. |
+| **`<prefix>-workload-role`** | Local STS `AssumeRole` (`genai-dev` → PyCharm) | Combines Runtime + UI read permissions plus `amazon.nova-pro-v1:0` (LLM-as-a-Judge) so local PyCharm can test `agent_server.py` + `ui.py` + `pytest -m integration` + `eval_trajectory.py --with-judge` with temporary `ASIA...` credentials. |
 
 ---
 

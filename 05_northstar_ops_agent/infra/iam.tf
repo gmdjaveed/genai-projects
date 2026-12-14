@@ -127,13 +127,13 @@ resource "aws_iam_role_policy" "runtime" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "BedrockInvokeAgentAndJudgeModels"
+        Sid    = "BedrockInvokeNovaLite"
         Effect = "Allow"
         Action = [
           "bedrock:InvokeModel",
           "bedrock:InvokeModelWithResponseStream"
         ]
-        Resource = concat(local.bedrock_model_arns, local.bedrock_judge_model_arns)
+        Resource = local.bedrock_model_arns
       },
       {
         Sid    = "BedrockKbRetrieveScoped"
@@ -466,13 +466,13 @@ resource "aws_iam_role_policy" "workload" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "BedrockInvokeNovaLite"
+        Sid    = "BedrockInvokeAgentAndJudgeModels"
         Effect = "Allow"
         Action = [
           "bedrock:InvokeModel",
           "bedrock:InvokeModelWithResponseStream"
         ]
-        Resource = local.bedrock_model_arns
+        Resource = concat(local.bedrock_model_arns, local.bedrock_judge_model_arns)
       },
       {
         Sid    = "BedrockKbRetrieveScoped"

@@ -24,7 +24,7 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 ### Step 2 — Terraform IaC (`infra/`), Pass-1 Cloud Provisioning & Bedrock KB Ingestion Sync
 * **Deliverables:**
   * Copy Northstar Cloud handbook Markdown files (`01_pto_and_leave.md` .. `04_it_security_and_equipment.md`) into `data/northstar_handbook/` (so Terraform uploads them to S3 in Pass 1).
-  * `infra/versions.tf` (`hashicorp/aws >= 6.64.0` for Managed KB + AgentCore), `variables.tf`, `terraform.tfvars.example` (zero secrets/account IDs), `outputs.tf`.
+  * `infra/README.md`, `infra/versions.tf` (`hashicorp/aws >= 6.64.0` for Managed KB + AgentCore), `variables.tf`, `terraform.tfvars.example` (zero secrets/account IDs), `outputs.tf`.
   * `infra/iam.tf`: Segregated least-privilege roles (`kb-service`, `runtime`, `gateway`, `lambda`, `ui-task`, `ecs-exec`, and local STS `workload`).
   * `infra/storage_kb.tf`: Isolated `05_*` S3 bucket (`force_destroy = true`), uploaded handbook Markdown docs, **Managed Bedrock Knowledge Base** (`amazon.titan-embed-text-v2:0`, 1024 dims), and S3 data source connector.
   * `infra/dynamodb.tf`: 5 On-Demand DynamoDB tables in `us-east-1` (`employees`, `pto_requests`, `expense_claims`, `pending_actions`, `audit_log`).
@@ -71,7 +71,7 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   * `app/agent_server.py`: `BedrockAgentCoreApp` server (`:8080`, `POST /invocations`, `GET /ping`).
   * `app/client.py` & `app/ui.py`: Unified Local/AWS client + Gradio UI with persona-aware multi-user login (`APP_DEMO_USERS`), Employee Selector (locked per employee, unlocked for `admin`), Chat, HITL Approve/Reject Card, Live **Agent Execution Trace**, and collapsible **Live DynamoDB State Inspector**.
 * **Verification Checkpoint (Local PyCharm Mode):**
-  1. Add `[profile northstar-05-workload]` (`source_profile = genai-dev`, `role_arn = <WORKLOAD_ROLE_ARN>`) to `~/.aws/config` and verify with `aws sts get-caller-identity --profile northstar-05-workload`.
+  1. Ensure your `genai-local-dev-group` IAM policy permits `sts:AssumeRole` on `arn:aws:iam::<AWS_ACCOUNT_ID>:role/northstar-ops-05-workload-role`, add `[profile northstar-05-workload]` (`source_profile = genai-dev`, `role_arn = <WORKLOAD_ROLE_ARN>`) to `~/.aws/config`, and verify with `aws sts get-caller-identity --profile northstar-05-workload`.
   2. Install packages into shared `../.venv`, configure gitignored `.env` (`BEDROCK_KB_ID`, `AGENTCORE_MEMORY_ID`, `AGENTCORE_GATEWAY_URL`, etc.), and run `seed_dynamodb.py`.
   3. Launch `app/agent_server.py` (`:8080`) and `app/ui.py` (`:7860`) in PyCharm / Cygwin (`unset AWS_PROFILE`):
      * Verify policy Q&A retrieves grounded chunks with S3 citations from the **`05_*` Managed Bedrock Knowledge Base**.
@@ -121,11 +121,11 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 
   # 2. Build & push Agent container (REQUIRED: linux/arm64 for AgentCore Runtime!)
   docker buildx build --platform linux/arm64 -f Dockerfile.agent \
-    -t <AGENT_ECR_URL>:latest --push .
+    -t <AGENT_ECR_REPOSITORY_URL>:latest --push .
 
   # 3. Build & push Gradio UI container (linux/amd64 for ECS Fargate)
   docker buildx build --platform linux/amd64 -f Dockerfile.ui \
-    -t <UI_ECR_URL>:latest --push .
+    -t <UI_ECR_REPOSITORY_URL>:latest --push .
 
   # 4. Pass 2 Terraform apply: activate AgentCore Runtime V2 + ECS Fargate UI Service
   cd infra

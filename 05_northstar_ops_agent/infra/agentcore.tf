@@ -67,6 +67,7 @@ resource "aws_bedrockagentcore_agent_runtime" "ops" {
   agent_runtime_name = "${local.agentcore_name_prefix}_agent"
   description        = "Northstar Cloud HR & Expense Operations Strands Agent (BedrockAgentCoreApp on ARM64)"
   role_arn           = aws_iam_role.runtime.arn
+  platform_version   = "V2"
 
   agent_runtime_artifact {
     container_configuration {
@@ -100,6 +101,7 @@ resource "aws_bedrockagentcore_agent_runtime" "ops" {
     DDB_EXPENSE_CLAIMS_TABLE    = aws_dynamodb_table.expense_claims.name
     DDB_PENDING_ACTIONS_TABLE   = aws_dynamodb_table.pending_actions.name
     DDB_AUDIT_LOG_TABLE         = aws_dynamodb_table.audit_log.name
+    MAX_AGENT_STEPS             = "6"
     AGENT_OBSERVABILITY_ENABLED = "true"
   }
 
