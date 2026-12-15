@@ -72,18 +72,35 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   * `app/tools.py` & `app/agent_service.py`: Strands `@tool` definitions, `MCPClient` + `mcp-proxy-for-aws` SigV4 connection to AgentCore Gateway, `AgentCoreMemorySessionManager` (STM + LTM `RetrievalConfig` for `/preferences/{actorId}/` and `/facts/{actorId}/`, `batch_size=1`), `max_steps` loop guardrail, **server-side cross-employee authorization hook** (blocks prompt-injected cross-employee tool calls & HITL confirmations for non-admin personas), and HITL `confirm_action()` handler.
   * `app/agent_server.py`: `BedrockAgentCoreApp` server (`:8080`, `POST /invocations`, `GET /ping`).
   * `app/client.py` & `app/ui.py`: Unified Local/AWS client + Gradio UI with persona-aware multi-user login (`APP_DEMO_USERS`), Employee Selector (locked per employee, unlocked for `admin`), Chat, HITL Approve/Reject Card, Live **Agent Execution Trace**, and collapsible **Live DynamoDB State Inspector**.
+* **One-Time Local STS `AssumeRole` Setup (`~/.aws/config` + `genai-local-dev-group` IAM Policy):**
+  1. Ensure the IAM policy attached to `genai-local-dev-group` (for user `genai-local-dev`) allows `sts:AssumeRole` on `northstar-ops-05-workload-role`:
+     ```json
+     {
+       "Effect": "Allow",
+       "Action": "sts:AssumeRole",
+       "Resource": "arn:aws:iam::<AWS_ACCOUNT_ID>:role/northstar-ops-05-workload-role"
+     }
+     ```
+  2. Add the workload profile to `~/.aws/config` (replace `<AWS_ACCOUNT_ID>` or copy `workload_role_arn` from `cd infra && terraform output`):
+     ```ini
+     [profile northstar-05-workload]
+     region = us-east-1
+     source_profile = genai-dev
+     role_arn = arn:aws:iam::<AWS_ACCOUNT_ID>:role/northstar-ops-05-workload-role
+     ```
 * **Cygwin / Bash Commands to Execute (Local PyCharm / CLI Mode):**
   ```bash
   cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
 
-  # 1. Verify local STS workload role assumption (from infra/README.md Step 5)
+  # 1. Verify local STS workload role assumption (expected Arn: arn:aws:sts::<ID>:assumed-role/northstar-ops-05-workload-role/...)
   aws sts get-caller-identity --profile northstar-05-workload
 
   # 2. Install Agent, UI & Dev dependencies into shared ../.venv
   ../.venv/Scripts/python.exe -m pip install \
     -r requirements-agent.txt -r requirements-ui.txt -r requirements-dev.txt
 
-  # 3. Create gitignored .env from template and populate values from `cd infra && terraform output`
+  # 3. Print Pass 1 Terraform outputs, then create gitignored .env and fill BEDROCK_KB_ID, AGENTCORE_MEMORY_ID & AGENTCORE_GATEWAY_URL
+  (cd infra && terraform output)
   cp .env.example .env
 
   # 4. Seed the 4 Northstar Cloud employee personas (E-101..E-104) idempotently into DynamoDB

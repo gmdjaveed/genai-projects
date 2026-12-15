@@ -8,6 +8,16 @@ An enterprise **Agentic RAG + Operations Agent** built with **Strands Agents**, 
 
 ---
 
+## Prerequisites
+
+* **Tools:** `Terraform >= 1.6.0`, `AWS CLI v2`, `Python 3.13`, and **Docker Desktop** (with `buildx` for `linux/arm64` + `linux/amd64` builds in Phase 3).
+* **AWS CLI Profiles (`~/.aws/credentials`):**
+  * `[admin]` — non-root IAM admin profile used only for Terraform (`Pass 1`, `Pass 2`, `destroy`) and ECR push.
+  * `[genai-dev]` — least-privilege local developer user (`genai-local-dev`) used as `source_profile` to assume `northstar-ops-05-workload-role`.
+* **Shared Virtual Environment:** If `../.venv` does not exist yet, create it once from `genai-projects/`: `python -m venv .venv`.
+
+---
+
 ## End-to-End Execution Map
 
 | Phase | Where to Follow | What It Does |
@@ -31,10 +41,14 @@ aws sts get-caller-identity --profile northstar-05-workload
 ../.venv/Scripts/python.exe -m pip install \
   -r requirements-agent.txt -r requirements-ui.txt -r requirements-dev.txt
 
-# 3. Create gitignored .env from template and fill IDs from `cd infra && terraform output`
+# 3. Print Pass 1 outputs, create gitignored .env, and fill:
+#    BEDROCK_KB_ID, AGENTCORE_MEMORY_ID, and AGENTCORE_GATEWAY_URL
+#    (Leave APP_DEMO_USERS empty for local Admin mode, or set maya:<PW>,...,admin:<PW> to test login & cross-employee blocking)
+(cd infra && terraform output)
 cp .env.example .env
 
 # 4. Seed 4 Northstar Cloud employee personas (E-101..E-104) idempotently into DynamoDB
+#    Note: `unset AWS_PROFILE` clears `admin` left over from Terraform so `.env`'s `northstar-05-workload` takes effect.
 #    (Add `--reset` anytime to also clear pto_requests, expense_claims, pending_actions & audit_log)
 unset AWS_PROFILE
 ../.venv/Scripts/python.exe scripts/seed_dynamodb.py
