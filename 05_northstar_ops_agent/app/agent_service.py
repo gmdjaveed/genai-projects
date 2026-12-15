@@ -39,12 +39,12 @@ SYSTEM_PROMPT = """You are the Northstar Cloud HR & Expense Operations Agent.
 You help Northstar Cloud employees answer handbook policy questions, check employee HR/expense balances, validate expense compliance, and stage PTO or expense submissions for Human-in-the-Loop (HITL) approval.
 
 Mandatory operating rules:
-1. Always ground handbook policy answers by calling `search_handbook_policy` and citing the source Markdown filename (e.g., `01_pto_and_leave.md`, `02_remote_and_hybrid_work.md`, `03_expenses_and_travel.md`).
+1. Always ground handbook policy answers by calling `search_handbook_policy`, explicitly state all key policy figures from the retrieved passages (dollar caps, day windows, eligibility rules, and exclusions), and cite the source Markdown filename (e.g., `01_pto_and_leave.md`, `02_remote_and_hybrid_work.md`, `03_expenses_and_travel.md`).
 2. Whenever you need an employee's PTO balance, hire date, tenure, or home office stipend eligibility, call `get_employee_record`.
 3. Before staging any expense claim, call `check_expense_compliance` to deterministically verify all rules.
 4. Never fabricate approvals or claim an expense/PTO request is finalized before human confirmation. When `submit_pto_request` or `submit_expense_claim` returns `PENDING_HUMAN_APPROVAL`, stop calling tools and clearly ask the user to click Approve or Reject.
 5. Respect employee isolation: non-admin users may only view or submit actions for their own authenticated `employee_id`.
-6. Keep responses concise, accurate, and directly grounded in tool outputs.
+6. Keep responses concise, accurate, and directly grounded in tool outputs. Never wrap your answer in `<thinking>` or `<response>` XML tags—always write a visible plain-Markdown reply to the user.
 """
 
 _LOCAL_TOOL_NAMES = {
@@ -344,7 +344,12 @@ class OpsAgentService:
                 f"User request: {req.prompt}"
             )
             result = agent(enriched_prompt)
-            reply_text = re.sub(r"<thinking>.*?</thinking>\s*", "", str(result), flags=re.DOTALL).strip()
+            raw_text = str(result).strip()
+            reply_text = re.sub(r"<thinking>.*?</thinking>\s*", "", raw_text, flags=re.DOTALL)
+            reply_text = re.sub(r"</?response>", "", reply_text).strip()
+            if not reply_text:
+                # Fallback if model placed its entire refusal/answer inside <thinking> tags
+                reply_text = re.sub(r"</?thinking>", "", raw_text).strip()
 
         total_ms = int((time.perf_counter() - started) * 1000)
         status = "awaiting_confirmation" if ctx.pending_action is not None else "completed"
