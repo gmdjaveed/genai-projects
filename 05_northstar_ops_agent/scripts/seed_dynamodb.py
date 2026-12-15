@@ -1,11 +1,13 @@
 """Idempotent DynamoDB seeder for Northstar Cloud demo personas (E-101..E-104).
 
 Run from ``05_northstar_ops_agent/``:
-    ../.venv/Scripts/python.exe scripts/seed_dynamodb.py
+    ../.venv/Scripts/python.exe scripts/seed_dynamodb.py          # upsert E-101..E-104
+    ../.venv/Scripts/python.exe scripts/seed_dynamodb.py --reset  # clear operational tables + re-seed
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 from datetime import date, timedelta
 from decimal import Decimal
@@ -75,6 +77,41 @@ def build_seed_employees(today: date | None = None) -> list[dict[str, Any]]:
     ]
 
 
+def _clear_table(table: Any, pk_name: str) -> int:
+    """Delete all items from a DynamoDB table using DeleteItem (least-privilege IAM)."""
+    deleted = 0
+    scan_kwargs: dict[str, Any] = {"ProjectionExpression": pk_name}
+    while True:
+        resp = table.scan(**scan_kwargs)
+        items = resp.get("Items", [])
+        for item in items:
+            table.delete_item(Key={pk_name: item[pk_name]})
+            deleted += 1
+        last_key = resp.get("LastEvaluatedKey")
+        if not last_key:
+            break
+        scan_kwargs["ExclusiveStartKey"] = last_key
+    return deleted
+
+
+def reset_operational_tables(settings: AppSettings | None = None) -> dict[str, int]:
+    """Clear pto_requests, expense_claims, pending_actions, and audit_log."""
+    cfg = settings or AppSettings.from_env()
+    session = create_boto3_session(cfg)
+    dynamodb = session.resource("dynamodb", region_name=cfg.aws_region)
+
+    targets = [
+        (cfg.ddb_pto_requests_table, "request_id"),
+        (cfg.ddb_expense_claims_table, "claim_id"),
+        (cfg.ddb_pending_actions_table, "action_id"),
+        (cfg.ddb_audit_log_table, "audit_id"),
+    ]
+    counts: dict[str, int] = {}
+    for table_name, pk_name in targets:
+        counts[table_name] = _clear_table(dynamodb.Table(table_name), pk_name)
+    return counts
+
+
 def seed_employees(settings: AppSettings | None = None) -> list[dict[str, Any]]:
     """Upsert all 4 Northstar Cloud demo personas into DynamoDB."""
     cfg = settings or AppSettings.from_env()
@@ -89,7 +126,23 @@ def seed_employees(settings: AppSettings | None = None) -> list[dict[str, Any]]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Seed Northstar Cloud demo personas into DynamoDB."
+    )
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Clear pto_requests, expense_claims, pending_actions, and audit_log before re-seeding.",
+    )
+    args = parser.parse_args()
+
     cfg = AppSettings.from_env()
+    if args.reset:
+        cleared = reset_operational_tables(cfg)
+        print("Cleared operational DynamoDB tables:")
+        for tbl, count in cleared.items():
+            print(f"  - {tbl}: deleted {count} item(s)")
+
     seeded = seed_employees(cfg)
     print(
         f"Seeded {len(seeded)} employees into '{cfg.ddb_employees_table}' "

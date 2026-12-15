@@ -35,8 +35,11 @@ aws sts get-caller-identity --profile northstar-05-workload
 cp .env.example .env
 
 # 4. Seed 4 Northstar Cloud employee personas (E-101..E-104) idempotently into DynamoDB
+#    (Add `--reset` anytime to also clear pto_requests, expense_claims, pending_actions & audit_log)
 unset AWS_PROFILE
 ../.venv/Scripts/python.exe scripts/seed_dynamodb.py
+# Full clean reset before a fresh test/demo run:
+# ../.venv/Scripts/python.exe scripts/seed_dynamodb.py --reset
 
 # 5. Terminal 1 — Start BedrockAgentCoreApp server (:8080)
 unset AWS_PROFILE
