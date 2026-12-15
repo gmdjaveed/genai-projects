@@ -140,9 +140,12 @@ aws bedrock-agent list-ingestion-jobs \
 >
 > Once those files exist and pass locally, return here to build/push both images to ECR (Step 6) and activate Pass 2 (Step 7).
 
-From **`05_northstar_ops_agent/`**:
+From **`05_northstar_ops_agent/`** *(ensure **Docker Desktop** is running first; fetch `<AGENT_ECR_REPOSITORY_URL>` and `<UI_ECR_REPOSITORY_URL>` via `cd infra && terraform output`)*:
 ```bash
 cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
+
+# 0. Verify Docker daemon & buildx are ready
+docker info >/dev/null && docker buildx version
 
 # 1. Authenticate Docker to Amazon ECR
 aws ecr get-login-password --region us-east-1 --profile admin \
@@ -170,6 +173,8 @@ terraform apply -var-file="terraform.tfvars" \
 
 terraform output app_url
 ```
+Wait **~1–2 minutes** for the ECS Fargate task to pass ALB target health checks (while starting, the URL briefly returns `503`). Optional: run `unset AWS_PROFILE && ../.venv/Scripts/python.exe scripts/seed_dynamodb.py --reset` from `05_northstar_ops_agent/` for a clean demo DB state.
+
 Open **`https://ops-agent.<YOUR_DOMAIN>`** (or `alb_url` if `domain_name = ""`) and verify HTTPS padlock, multi-user login, end-to-end tool/KB/MCP/HITL/LTM flows, CloudWatch GenAI Observability traces, WAFv2 sampled requests, and ECS Auto Scaling policies.
 
 ---
