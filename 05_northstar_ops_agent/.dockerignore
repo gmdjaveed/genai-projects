@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.venv
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+infra/
+outputs/
+documents/
+tests/
+scripts/
+lambda/
+*.md
+TEMP_Workspace.txt

@@ -1,0 +1,2028 @@
+[0m[1mdata.archive_file.employee_record_lambda: Reading...[0m[0m
+[0m[1mdata.archive_file.employee_record_lambda: Read complete after 0s [id=fad68c3659b06995d80c682a35d4d7982ca099e9][0m
+[0m[1mdata.aws_availability_zones.available: Reading...[0m[0m
+[0m[1mdata.aws_caller_identity.current: Reading...[0m[0m
+[0m[1mdata.aws_route53_zone.primary[0]: Reading...[0m[0m
+[0m[1mdata.aws_caller_identity.current: Read complete after 0s [id=246180681147][0m
+[0m[1mdata.aws_availability_zones.available: Read complete after 0s [id=us-east-1][0m
+[0m[1mdata.aws_route53_zone.primary[0]: Read complete after 1s [id=Z04073783PAPZMW4ZO0PZ][0m
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  [32m+[0m create[0m
+
+Terraform will perform the following actions:
+
+[1m  # aws_acm_certificate.ui[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_acm_certificate" "ui" {
+      [32m+[0m[0m arn                       = (known after apply)
+      [32m+[0m[0m domain_name               = "ops-agent.javeed.link"
+      [32m+[0m[0m domain_validation_options = [
+          [32m+[0m[0m {
+              [32m+[0m[0m domain_name           = "ops-agent.javeed.link"
+              [32m+[0m[0m resource_record_name  = (known after apply)
+              [32m+[0m[0m resource_record_type  = (known after apply)
+              [32m+[0m[0m resource_record_value = (known after apply)
+            },
+        ]
+      [32m+[0m[0m id                        = (known after apply)
+      [32m+[0m[0m key_algorithm             = (known after apply)
+      [32m+[0m[0m not_after                 = (known after apply)
+      [32m+[0m[0m not_before                = (known after apply)
+      [32m+[0m[0m pending_renewal           = (known after apply)
+      [32m+[0m[0m private_key_wo            = (write-only attribute)
+      [32m+[0m[0m region                    = "us-east-1"
+      [32m+[0m[0m renewal_eligibility       = (known after apply)
+      [32m+[0m[0m renewal_summary           = (known after apply)
+      [32m+[0m[0m status                    = (known after apply)
+      [32m+[0m[0m subject_alternative_names = [
+          [32m+[0m[0m "ops-agent.javeed.link",
+        ]
+      [32m+[0m[0m tags_all                  = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m type                      = (known after apply)
+      [32m+[0m[0m validation_emails         = (known after apply)
+      [32m+[0m[0m validation_method         = "DNS"
+
+      [32m+[0m[0m options (known after apply)
+    }
+
+[1m  # aws_acm_certificate_validation.ui[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_acm_certificate_validation" "ui" {
+      [32m+[0m[0m certificate_arn         = (known after apply)
+      [32m+[0m[0m id                      = (known after apply)
+      [32m+[0m[0m region                  = "us-east-1"
+      [32m+[0m[0m validation_record_fqdns = (known after apply)
+    }
+
+[1m  # aws_bedrockagent_data_source.handbook_s3[0m will be created
+[0m  [32m+[0m[0m resource "aws_bedrockagent_data_source" "handbook_s3" {
+      [32m+[0m[0m data_deletion_policy = (known after apply)
+      [32m+[0m[0m data_source_id       = (known after apply)
+      [32m+[0m[0m id                   = (known after apply)
+      [32m+[0m[0m knowledge_base_id    = (known after apply)
+      [32m+[0m[0m name                 = "northstar-ops-05-s3-source"
+      [32m+[0m[0m region               = "us-east-1"
+
+      [32m+[0m[0m data_source_configuration {
+          [32m+[0m[0m type = "MANAGED_KNOWLEDGE_BASE_CONNECTOR"
+
+          [32m+[0m[0m managed_knowledge_base_connector_configuration {
+              [32m+[0m[0m connector_parameters = jsonencode(
+                    {
+                      [32m+[0m[0m aclEnabled              = false
+                      [32m+[0m[0m connectionConfiguration = {
+                          [32m+[0m[0m bucketName           = "northstar-ops-05-kb-246180681147"
+                          [32m+[0m[0m bucketOwnerAccountId = "246180681147"
+                        }
+                      [32m+[0m[0m filterConfiguration     = {
+                          [32m+[0m[0m inclusionPrefixes      = [
+                              [32m+[0m[0m "handbook/",
+                            ]
+                          [32m+[0m[0m maxFileSizeInMegaBytes = "500"
+                        }
+                      [32m+[0m[0m type                    = "S3"
+                      [32m+[0m[0m version                 = "1"
+                    }
+                )
+
+              [32m+[0m[0m media_extraction_configuration {
+                  [32m+[0m[0m image_extraction_configuration {
+                      [32m+[0m[0m image_extraction_status = "ENABLED"
+                    }
+                }
+            }
+        }
+    }
+
+[1m  # aws_bedrockagent_knowledge_base.handbook[0m will be created
+[0m  [32m+[0m[0m resource "aws_bedrockagent_knowledge_base" "handbook" {
+      [32m+[0m[0m arn             = (known after apply)
+      [32m+[0m[0m created_at      = (known after apply)
+      [32m+[0m[0m description     = "Isolated Managed Bedrock Knowledge Base for northstar-ops-05 Northstar Cloud handbook"
+      [32m+[0m[0m failure_reasons = (known after apply)
+      [32m+[0m[0m id              = (known after apply)
+      [32m+[0m[0m name            = "northstar-ops-05-kb"
+      [32m+[0m[0m region          = "us-east-1"
+      [32m+[0m[0m role_arn        = (known after apply)
+      [32m+[0m[0m tags_all        = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m updated_at      = (known after apply)
+
+      [32m+[0m[0m knowledge_base_configuration {
+          [32m+[0m[0m type = "MANAGED"
+
+          [32m+[0m[0m managed_knowledge_base_configuration {
+              [32m+[0m[0m embedding_model_arn  = "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0"
+              [32m+[0m[0m embedding_model_type = "CUSTOM"
+
+              [32m+[0m[0m embedding_model_configuration {
+                  [32m+[0m[0m bedrock_embedding_model_configuration {
+                      [32m+[0m[0m dimensions = 1024
+                    }
+                }
+            }
+        }
+    }
+
+[1m  # aws_bedrockagentcore_gateway.ops[0m will be created
+[0m  [32m+[0m[0m resource "aws_bedrockagentcore_gateway" "ops" {
+      [32m+[0m[0m authorizer_type           = "AWS_IAM"
+      [32m+[0m[0m description               = "MCP Gateway exposing read-only Northstar Cloud HR tools via AWS_IAM SigV4"
+      [32m+[0m[0m gateway_arn               = (known after apply)
+      [32m+[0m[0m gateway_id                = (known after apply)
+      [32m+[0m[0m gateway_url               = (known after apply)
+      [32m+[0m[0m name                      = "northstar-ops-05-mcp-gateway"
+      [32m+[0m[0m protocol_type             = "MCP"
+      [32m+[0m[0m region                    = "us-east-1"
+      [32m+[0m[0m role_arn                  = (known after apply)
+      [32m+[0m[0m tags_all                  = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m workload_identity_details = (known after apply)
+    }
+
+[1m  # aws_bedrockagentcore_gateway_target.employee_record[0m will be created
+[0m  [32m+[0m[0m resource "aws_bedrockagentcore_gateway_target" "employee_record" {
+      [32m+[0m[0m description        = "Lambda MCP target exposing get_employee_record backed by DynamoDB"
+      [32m+[0m[0m gateway_identifier = (known after apply)
+      [32m+[0m[0m name               = "hr-employee-directory"
+      [32m+[0m[0m region             = "us-east-1"
+      [32m+[0m[0m target_id          = (known after apply)
+
+      [32m+[0m[0m credential_provider_configuration {
+          [32m+[0m[0m gateway_iam_role {}
+        }
+
+      [32m+[0m[0m target_configuration {
+          [32m+[0m[0m mcp {
+              [32m+[0m[0m lambda {
+                  [32m+[0m[0m lambda_arn = (known after apply)
+
+                  [32m+[0m[0m tool_schema {
+                      [32m+[0m[0m inline_payload {
+                          [32m+[0m[0m description = "Look up a Northstar Cloud employee's HR profile, hire date, tenure, PTO entitlement & balance, and home office stipend usage/eligibility by employee_id (e.g., E-101)."
+                          [32m+[0m[0m name        = "get_employee_record"
+
+                          [32m+[0m[0m input_schema {
+                              [32m+[0m[0m description = "Employee identifier lookup payload"
+                              [32m+[0m[0m type        = "object"
+
+                              [32m+[0m[0m property {
+                                  [32m+[0m[0m description = "Employee ID such as E-101, E-102, E-103, or E-104"
+                                  [32m+[0m[0m name        = "employee_id"
+                                  [32m+[0m[0m required    = true
+                                  [32m+[0m[0m type        = "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+[1m  # aws_bedrockagentcore_memory.ops[0m will be created
+[0m  [32m+[0m[0m resource "aws_bedrockagentcore_memory" "ops" {
+      [32m+[0m[0m arn                   = (known after apply)
+      [32m+[0m[0m description           = "Short-term session memory + long-term user preferences and semantic facts for northstar-ops-05"
+      [32m+[0m[0m event_expiry_duration = 30
+      [32m+[0m[0m id                    = (known after apply)
+      [32m+[0m[0m name                  = "northstar_ops_05_memory"
+      [32m+[0m[0m region                = "us-east-1"
+      [32m+[0m[0m tags_all              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+    }
+
+[1m  # aws_bedrockagentcore_memory_strategy.semantic[0m will be created
+[0m  [32m+[0m[0m resource "aws_bedrockagentcore_memory_strategy" "semantic" {
+      [32m+[0m[0m description         = "Extracts durable employee context and project/team facts across sessions"
+      [32m+[0m[0m memory_id           = (known after apply)
+      [32m+[0m[0m memory_strategy_id  = (known after apply)
+      [32m+[0m[0m name                = "northstar_ops_05_semantic_facts"
+      [32m+[0m[0m namespace_templates = [
+          [32m+[0m[0m "/facts/{actorId}/",
+        ]
+      [32m+[0m[0m namespaces          = [
+          [32m+[0m[0m "/facts/{actorId}/",
+        ]
+      [32m+[0m[0m region              = "us-east-1"
+      [32m+[0m[0m type                = "SEMANTIC"
+    }
+
+[1m  # aws_bedrockagentcore_memory_strategy.user_preference[0m will be created
+[0m  [32m+[0m[0m resource "aws_bedrockagentcore_memory_strategy" "user_preference" {
+      [32m+[0m[0m description         = "Extracts employee communication and operational preferences across sessions"
+      [32m+[0m[0m memory_id           = (known after apply)
+      [32m+[0m[0m memory_strategy_id  = (known after apply)
+      [32m+[0m[0m name                = "northstar_ops_05_user_prefs"
+      [32m+[0m[0m namespace_templates = [
+          [32m+[0m[0m "/preferences/{actorId}/",
+        ]
+      [32m+[0m[0m namespaces          = [
+          [32m+[0m[0m "/preferences/{actorId}/",
+        ]
+      [32m+[0m[0m region              = "us-east-1"
+      [32m+[0m[0m type                = "USER_PREFERENCE"
+    }
+
+[1m  # aws_cloudwatch_log_group.lambda_employee[0m will be created
+[0m  [32m+[0m[0m resource "aws_cloudwatch_log_group" "lambda_employee" {
+      [32m+[0m[0m arn                         = (known after apply)
+      [32m+[0m[0m deletion_protection_enabled = (known after apply)
+      [32m+[0m[0m id                          = (known after apply)
+      [32m+[0m[0m log_group_class             = (known after apply)
+      [32m+[0m[0m name                        = "/aws/lambda/northstar-ops-05-get-employee-record"
+      [32m+[0m[0m name_prefix                 = (known after apply)
+      [32m+[0m[0m region                      = "us-east-1"
+      [32m+[0m[0m retention_in_days           = 7
+      [32m+[0m[0m skip_destroy                = false
+      [32m+[0m[0m tags_all                    = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+    }
+
+[1m  # aws_cloudwatch_log_group.ui[0m will be created
+[0m  [32m+[0m[0m resource "aws_cloudwatch_log_group" "ui" {
+      [32m+[0m[0m arn                         = (known after apply)
+      [32m+[0m[0m deletion_protection_enabled = (known after apply)
+      [32m+[0m[0m id                          = (known after apply)
+      [32m+[0m[0m log_group_class             = (known after apply)
+      [32m+[0m[0m name                        = "/ecs/northstar-ops-05-ui"
+      [32m+[0m[0m name_prefix                 = (known after apply)
+      [32m+[0m[0m region                      = "us-east-1"
+      [32m+[0m[0m retention_in_days           = 7
+      [32m+[0m[0m skip_destroy                = false
+      [32m+[0m[0m tags_all                    = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+    }
+
+[1m  # aws_dynamodb_table.audit_log[0m will be created
+[0m  [32m+[0m[0m resource "aws_dynamodb_table" "audit_log" {
+      [32m+[0m[0m arn              = (known after apply)
+      [32m+[0m[0m billing_mode     = "PAY_PER_REQUEST"
+      [32m+[0m[0m hash_key         = "audit_id"
+      [32m+[0m[0m id               = (known after apply)
+      [32m+[0m[0m name             = "northstar-ops-05-audit-log"
+      [32m+[0m[0m read_capacity    = (known after apply)
+      [32m+[0m[0m region           = "us-east-1"
+      [32m+[0m[0m stream_arn       = (known after apply)
+      [32m+[0m[0m stream_label     = (known after apply)
+      [32m+[0m[0m stream_view_type = (known after apply)
+      [32m+[0m[0m tags_all         = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m write_capacity   = (known after apply)
+
+      [32m+[0m[0m attribute {
+          [32m+[0m[0m name = "audit_id"
+          [32m+[0m[0m type = "S"
+        }
+
+      [32m+[0m[0m global_secondary_index (known after apply)
+
+      [32m+[0m[0m global_table_witness (known after apply)
+
+      [32m+[0m[0m point_in_time_recovery (known after apply)
+
+      [32m+[0m[0m server_side_encryption (known after apply)
+
+      [32m+[0m[0m ttl (known after apply)
+
+      [32m+[0m[0m warm_throughput (known after apply)
+    }
+
+[1m  # aws_dynamodb_table.employees[0m will be created
+[0m  [32m+[0m[0m resource "aws_dynamodb_table" "employees" {
+      [32m+[0m[0m arn              = (known after apply)
+      [32m+[0m[0m billing_mode     = "PAY_PER_REQUEST"
+      [32m+[0m[0m hash_key         = "employee_id"
+      [32m+[0m[0m id               = (known after apply)
+      [32m+[0m[0m name             = "northstar-ops-05-employees"
+      [32m+[0m[0m read_capacity    = (known after apply)
+      [32m+[0m[0m region           = "us-east-1"
+      [32m+[0m[0m stream_arn       = (known after apply)
+      [32m+[0m[0m stream_label     = (known after apply)
+      [32m+[0m[0m stream_view_type = (known after apply)
+      [32m+[0m[0m tags_all         = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m write_capacity   = (known after apply)
+
+      [32m+[0m[0m attribute {
+          [32m+[0m[0m name = "employee_id"
+          [32m+[0m[0m type = "S"
+        }
+
+      [32m+[0m[0m global_secondary_index (known after apply)
+
+      [32m+[0m[0m global_table_witness (known after apply)
+
+      [32m+[0m[0m point_in_time_recovery (known after apply)
+
+      [32m+[0m[0m server_side_encryption (known after apply)
+
+      [32m+[0m[0m ttl (known after apply)
+
+      [32m+[0m[0m warm_throughput (known after apply)
+    }
+
+[1m  # aws_dynamodb_table.expense_claims[0m will be created
+[0m  [32m+[0m[0m resource "aws_dynamodb_table" "expense_claims" {
+      [32m+[0m[0m arn              = (known after apply)
+      [32m+[0m[0m billing_mode     = "PAY_PER_REQUEST"
+      [32m+[0m[0m hash_key         = "claim_id"
+      [32m+[0m[0m id               = (known after apply)
+      [32m+[0m[0m name             = "northstar-ops-05-expense-claims"
+      [32m+[0m[0m read_capacity    = (known after apply)
+      [32m+[0m[0m region           = "us-east-1"
+      [32m+[0m[0m stream_arn       = (known after apply)
+      [32m+[0m[0m stream_label     = (known after apply)
+      [32m+[0m[0m stream_view_type = (known after apply)
+      [32m+[0m[0m tags_all         = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m write_capacity   = (known after apply)
+
+      [32m+[0m[0m attribute {
+          [32m+[0m[0m name = "claim_id"
+          [32m+[0m[0m type = "S"
+        }
+
+      [32m+[0m[0m global_secondary_index (known after apply)
+
+      [32m+[0m[0m global_table_witness (known after apply)
+
+      [32m+[0m[0m point_in_time_recovery (known after apply)
+
+      [32m+[0m[0m server_side_encryption (known after apply)
+
+      [32m+[0m[0m ttl (known after apply)
+
+      [32m+[0m[0m warm_throughput (known after apply)
+    }
+
+[1m  # aws_dynamodb_table.pending_actions[0m will be created
+[0m  [32m+[0m[0m resource "aws_dynamodb_table" "pending_actions" {
+      [32m+[0m[0m arn              = (known after apply)
+      [32m+[0m[0m billing_mode     = "PAY_PER_REQUEST"
+      [32m+[0m[0m hash_key         = "action_id"
+      [32m+[0m[0m id               = (known after apply)
+      [32m+[0m[0m name             = "northstar-ops-05-pending-actions"
+      [32m+[0m[0m read_capacity    = (known after apply)
+      [32m+[0m[0m region           = "us-east-1"
+      [32m+[0m[0m stream_arn       = (known after apply)
+      [32m+[0m[0m stream_label     = (known after apply)
+      [32m+[0m[0m stream_view_type = (known after apply)
+      [32m+[0m[0m tags_all         = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m write_capacity   = (known after apply)
+
+      [32m+[0m[0m attribute {
+          [32m+[0m[0m name = "action_id"
+          [32m+[0m[0m type = "S"
+        }
+
+      [32m+[0m[0m global_secondary_index (known after apply)
+
+      [32m+[0m[0m global_table_witness (known after apply)
+
+      [32m+[0m[0m point_in_time_recovery (known after apply)
+
+      [32m+[0m[0m server_side_encryption (known after apply)
+
+      [32m+[0m[0m ttl {
+          [32m+[0m[0m attribute_name = "ttl_epoch"
+          [32m+[0m[0m enabled        = true
+        }
+
+      [32m+[0m[0m warm_throughput (known after apply)
+    }
+
+[1m  # aws_dynamodb_table.pto_requests[0m will be created
+[0m  [32m+[0m[0m resource "aws_dynamodb_table" "pto_requests" {
+      [32m+[0m[0m arn              = (known after apply)
+      [32m+[0m[0m billing_mode     = "PAY_PER_REQUEST"
+      [32m+[0m[0m hash_key         = "request_id"
+      [32m+[0m[0m id               = (known after apply)
+      [32m+[0m[0m name             = "northstar-ops-05-pto-requests"
+      [32m+[0m[0m read_capacity    = (known after apply)
+      [32m+[0m[0m region           = "us-east-1"
+      [32m+[0m[0m stream_arn       = (known after apply)
+      [32m+[0m[0m stream_label     = (known after apply)
+      [32m+[0m[0m stream_view_type = (known after apply)
+      [32m+[0m[0m tags_all         = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m write_capacity   = (known after apply)
+
+      [32m+[0m[0m attribute {
+          [32m+[0m[0m name = "request_id"
+          [32m+[0m[0m type = "S"
+        }
+
+      [32m+[0m[0m global_secondary_index (known after apply)
+
+      [32m+[0m[0m global_table_witness (known after apply)
+
+      [32m+[0m[0m point_in_time_recovery (known after apply)
+
+      [32m+[0m[0m server_side_encryption (known after apply)
+
+      [32m+[0m[0m ttl (known after apply)
+
+      [32m+[0m[0m warm_throughput (known after apply)
+    }
+
+[1m  # aws_ecr_lifecycle_policy.agent[0m will be created
+[0m  [32m+[0m[0m resource "aws_ecr_lifecycle_policy" "agent" {
+      [32m+[0m[0m id          = (known after apply)
+      [32m+[0m[0m policy      = jsonencode(
+            {
+              [32m+[0m[0m rules = [
+                  [32m+[0m[0m {
+                      [32m+[0m[0m action       = {
+                          [32m+[0m[0m type = "expire"
+                        }
+                      [32m+[0m[0m description  = "Keep last 5 ARM64 agent container images"
+                      [32m+[0m[0m rulePriority = 1
+                      [32m+[0m[0m selection    = {
+                          [32m+[0m[0m countNumber = 5
+                          [32m+[0m[0m countType   = "imageCountMoreThan"
+                          [32m+[0m[0m tagStatus   = "any"
+                        }
+                    },
+                ]
+            }
+        )
+      [32m+[0m[0m region      = "us-east-1"
+      [32m+[0m[0m registry_id = (known after apply)
+      [32m+[0m[0m repository  = "northstar-ops-05-agent"
+    }
+
+[1m  # aws_ecr_lifecycle_policy.ui[0m will be created
+[0m  [32m+[0m[0m resource "aws_ecr_lifecycle_policy" "ui" {
+      [32m+[0m[0m id          = (known after apply)
+      [32m+[0m[0m policy      = jsonencode(
+            {
+              [32m+[0m[0m rules = [
+                  [32m+[0m[0m {
+                      [32m+[0m[0m action       = {
+                          [32m+[0m[0m type = "expire"
+                        }
+                      [32m+[0m[0m description  = "Keep last 5 AMD64 Gradio UI container images"
+                      [32m+[0m[0m rulePriority = 1
+                      [32m+[0m[0m selection    = {
+                          [32m+[0m[0m countNumber = 5
+                          [32m+[0m[0m countType   = "imageCountMoreThan"
+                          [32m+[0m[0m tagStatus   = "any"
+                        }
+                    },
+                ]
+            }
+        )
+      [32m+[0m[0m region      = "us-east-1"
+      [32m+[0m[0m registry_id = (known after apply)
+      [32m+[0m[0m repository  = "northstar-ops-05-ui"
+    }
+
+[1m  # aws_ecr_repository.agent[0m will be created
+[0m  [32m+[0m[0m resource "aws_ecr_repository" "agent" {
+      [32m+[0m[0m arn                  = (known after apply)
+      [32m+[0m[0m force_delete         = true
+      [32m+[0m[0m id                   = (known after apply)
+      [32m+[0m[0m image_tag_mutability = "MUTABLE"
+      [32m+[0m[0m name                 = "northstar-ops-05-agent"
+      [32m+[0m[0m region               = "us-east-1"
+      [32m+[0m[0m registry_id          = (known after apply)
+      [32m+[0m[0m repository_url       = (known after apply)
+      [32m+[0m[0m tags_all             = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+
+      [32m+[0m[0m image_scanning_configuration {
+          [32m+[0m[0m scan_on_push = true
+        }
+    }
+
+[1m  # aws_ecr_repository.ui[0m will be created
+[0m  [32m+[0m[0m resource "aws_ecr_repository" "ui" {
+      [32m+[0m[0m arn                  = (known after apply)
+      [32m+[0m[0m force_delete         = true
+      [32m+[0m[0m id                   = (known after apply)
+      [32m+[0m[0m image_tag_mutability = "MUTABLE"
+      [32m+[0m[0m name                 = "northstar-ops-05-ui"
+      [32m+[0m[0m region               = "us-east-1"
+      [32m+[0m[0m registry_id          = (known after apply)
+      [32m+[0m[0m repository_url       = (known after apply)
+      [32m+[0m[0m tags_all             = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+
+      [32m+[0m[0m image_scanning_configuration {
+          [32m+[0m[0m scan_on_push = true
+        }
+    }
+
+[1m  # aws_ecs_cluster.ui[0m will be created
+[0m  [32m+[0m[0m resource "aws_ecs_cluster" "ui" {
+      [32m+[0m[0m arn      = (known after apply)
+      [32m+[0m[0m id       = (known after apply)
+      [32m+[0m[0m name     = "northstar-ops-05-ui-cluster"
+      [32m+[0m[0m region   = "us-east-1"
+      [32m+[0m[0m tags_all = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+
+      [32m+[0m[0m setting (known after apply)
+    }
+
+[1m  # aws_ecs_service.ui[0m will be created
+[0m  [32m+[0m[0m resource "aws_ecs_service" "ui" {
+      [32m+[0m[0m arn                                = (known after apply)
+      [32m+[0m[0m availability_zone_rebalancing      = (known after apply)
+      [32m+[0m[0m cluster                            = (known after apply)
+      [32m+[0m[0m deployment_maximum_percent         = 200
+      [32m+[0m[0m deployment_minimum_healthy_percent = 100
+      [32m+[0m[0m desired_count                      = 0
+      [32m+[0m[0m enable_ecs_managed_tags            = false
+      [32m+[0m[0m enable_execute_command             = false
+      [32m+[0m[0m health_check_grace_period_seconds  = 60
+      [32m+[0m[0m iam_role                           = (known after apply)
+      [32m+[0m[0m id                                 = (known after apply)
+      [32m+[0m[0m launch_type                        = "FARGATE"
+      [32m+[0m[0m name                               = "northstar-ops-05-ui-service"
+      [32m+[0m[0m platform_version                   = (known after apply)
+      [32m+[0m[0m region                             = "us-east-1"
+      [32m+[0m[0m scheduling_strategy                = "REPLICA"
+      [32m+[0m[0m tags_all                           = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m task_definition                    = (known after apply)
+      [32m+[0m[0m triggers                           = (known after apply)
+      [32m+[0m[0m wait_for_steady_state              = false
+
+      [32m+[0m[0m deployment_configuration (known after apply)
+
+      [32m+[0m[0m load_balancer {
+          [32m+[0m[0m container_name   = "northstar-ops-ui"
+          [32m+[0m[0m container_port   = 7860
+          [32m+[0m[0m target_group_arn = (known after apply)
+            [90m# (1 unchanged attribute hidden)[0m[0m
+        }
+
+      [32m+[0m[0m network_configuration {
+          [32m+[0m[0m assign_public_ip = false
+          [32m+[0m[0m security_groups  = (known after apply)
+          [32m+[0m[0m subnets          = (known after apply)
+        }
+    }
+
+[1m  # aws_ecs_task_definition.ui[0m will be created
+[0m  [32m+[0m[0m resource "aws_ecs_task_definition" "ui" {
+      [32m+[0m[0m arn                      = (known after apply)
+      [32m+[0m[0m arn_without_revision     = (known after apply)
+      [32m+[0m[0m container_definitions    = (sensitive value)
+      [32m+[0m[0m cpu                      = "512"
+      [32m+[0m[0m enable_fault_injection   = (known after apply)
+      [32m+[0m[0m execution_role_arn       = (known after apply)
+      [32m+[0m[0m family                   = "northstar-ops-05-ui-task"
+      [32m+[0m[0m id                       = (known after apply)
+      [32m+[0m[0m memory                   = "1024"
+      [32m+[0m[0m network_mode             = "awsvpc"
+      [32m+[0m[0m region                   = "us-east-1"
+      [32m+[0m[0m requires_compatibilities = [
+          [32m+[0m[0m "FARGATE",
+        ]
+      [32m+[0m[0m revision                 = (known after apply)
+      [32m+[0m[0m skip_destroy             = false
+      [32m+[0m[0m tags_all                 = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m task_role_arn            = (known after apply)
+      [32m+[0m[0m track_latest             = false
+
+      [32m+[0m[0m runtime_platform {
+          [32m+[0m[0m cpu_architecture        = "X86_64"
+          [32m+[0m[0m operating_system_family = "LINUX"
+        }
+    }
+
+[1m  # aws_eip.nat[0m will be created
+[0m  [32m+[0m[0m resource "aws_eip" "nat" {
+      [32m+[0m[0m allocation_id        = (known after apply)
+      [32m+[0m[0m arn                  = (known after apply)
+      [32m+[0m[0m association_id       = (known after apply)
+      [32m+[0m[0m carrier_ip           = (known after apply)
+      [32m+[0m[0m customer_owned_ip    = (known after apply)
+      [32m+[0m[0m domain               = "vpc"
+      [32m+[0m[0m id                   = (known after apply)
+      [32m+[0m[0m instance             = (known after apply)
+      [32m+[0m[0m ipam_pool_id         = (known after apply)
+      [32m+[0m[0m network_border_group = (known after apply)
+      [32m+[0m[0m network_interface    = (known after apply)
+      [32m+[0m[0m private_dns          = (known after apply)
+      [32m+[0m[0m private_ip           = (known after apply)
+      [32m+[0m[0m ptr_record           = (known after apply)
+      [32m+[0m[0m public_dns           = (known after apply)
+      [32m+[0m[0m public_ip            = (known after apply)
+      [32m+[0m[0m public_ipv4_pool     = (known after apply)
+      [32m+[0m[0m region               = "us-east-1"
+      [32m+[0m[0m tags                 = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-nat-eip"
+        }
+      [32m+[0m[0m tags_all             = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-nat-eip"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+    }
+
+[1m  # aws_iam_role.ecs_execution[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role" "ecs_execution" {
+      [32m+[0m[0m arn                   = (known after apply)
+      [32m+[0m[0m assume_role_policy    = jsonencode(
+            {
+              [32m+[0m[0m Statement = [
+                  [32m+[0m[0m {
+                      [32m+[0m[0m Action    = "sts:AssumeRole"
+                      [32m+[0m[0m Effect    = "Allow"
+                      [32m+[0m[0m Principal = {
+                          [32m+[0m[0m Service = "ecs-tasks.amazonaws.com"
+                        }
+                      [32m+[0m[0m Sid       = "AllowEcsAgentAssumeRole"
+                    },
+                ]
+              [32m+[0m[0m Version   = "2012-10-17"
+            }
+        )
+      [32m+[0m[0m create_date           = (known after apply)
+      [32m+[0m[0m force_detach_policies = false
+      [32m+[0m[0m id                    = (known after apply)
+      [32m+[0m[0m managed_policy_arns   = (known after apply)
+      [32m+[0m[0m max_session_duration  = 3600
+      [32m+[0m[0m name                  = "northstar-ops-05-ecs-exec-role"
+      [32m+[0m[0m name_prefix           = (known after apply)
+      [32m+[0m[0m path                  = "/"
+      [32m+[0m[0m tags_all              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m unique_id             = (known after apply)
+
+      [32m+[0m[0m inline_policy (known after apply)
+    }
+
+[1m  # aws_iam_role.gateway[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role" "gateway" {
+      [32m+[0m[0m arn                   = (known after apply)
+      [32m+[0m[0m assume_role_policy    = jsonencode(
+            {
+              [32m+[0m[0m Statement = [
+                  [32m+[0m[0m {
+                      [32m+[0m[0m Action    = "sts:AssumeRole"
+                      [32m+[0m[0m Condition = {
+                          [32m+[0m[0m ArnLike      = {
+                              [32m+[0m[0m "aws:SourceArn" = "arn:aws:bedrock-agentcore:us-east-1:246180681147:*"
+                            }
+                          [32m+[0m[0m StringEquals = {
+                              [32m+[0m[0m "aws:SourceAccount" = "246180681147"
+                            }
+                        }
+                      [32m+[0m[0m Effect    = "Allow"
+                      [32m+[0m[0m Principal = {
+                          [32m+[0m[0m Service = "bedrock-agentcore.amazonaws.com"
+                        }
+                      [32m+[0m[0m Sid       = "AllowAgentCoreGatewayAssumeRole"
+                    },
+                ]
+              [32m+[0m[0m Version   = "2012-10-17"
+            }
+        )
+      [32m+[0m[0m create_date           = (known after apply)
+      [32m+[0m[0m force_detach_policies = false
+      [32m+[0m[0m id                    = (known after apply)
+      [32m+[0m[0m managed_policy_arns   = (known after apply)
+      [32m+[0m[0m max_session_duration  = 3600
+      [32m+[0m[0m name                  = "northstar-ops-05-gateway-role"
+      [32m+[0m[0m name_prefix           = (known after apply)
+      [32m+[0m[0m path                  = "/"
+      [32m+[0m[0m tags_all              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m unique_id             = (known after apply)
+
+      [32m+[0m[0m inline_policy (known after apply)
+    }
+
+[1m  # aws_iam_role.kb_service[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role" "kb_service" {
+      [32m+[0m[0m arn                   = (known after apply)
+      [32m+[0m[0m assume_role_policy    = jsonencode(
+            {
+              [32m+[0m[0m Statement = [
+                  [32m+[0m[0m {
+                      [32m+[0m[0m Action    = "sts:AssumeRole"
+                      [32m+[0m[0m Condition = {
+                          [32m+[0m[0m ArnLike      = {
+                              [32m+[0m[0m "aws:SourceArn" = "arn:aws:bedrock:us-east-1:246180681147:knowledge-base/*"
+                            }
+                          [32m+[0m[0m StringEquals = {
+                              [32m+[0m[0m "aws:SourceAccount" = "246180681147"
+                            }
+                        }
+                      [32m+[0m[0m Effect    = "Allow"
+                      [32m+[0m[0m Principal = {
+                          [32m+[0m[0m Service = "bedrock.amazonaws.com"
+                        }
+                      [32m+[0m[0m Sid       = "AllowBedrockKbAssumeRole"
+                    },
+                ]
+              [32m+[0m[0m Version   = "2012-10-17"
+            }
+        )
+      [32m+[0m[0m create_date           = (known after apply)
+      [32m+[0m[0m force_detach_policies = false
+      [32m+[0m[0m id                    = (known after apply)
+      [32m+[0m[0m managed_policy_arns   = (known after apply)
+      [32m+[0m[0m max_session_duration  = 3600
+      [32m+[0m[0m name                  = "northstar-ops-05-kb-service-role"
+      [32m+[0m[0m name_prefix           = (known after apply)
+      [32m+[0m[0m path                  = "/"
+      [32m+[0m[0m tags_all              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m unique_id             = (known after apply)
+
+      [32m+[0m[0m inline_policy (known after apply)
+    }
+
+[1m  # aws_iam_role.lambda[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role" "lambda" {
+      [32m+[0m[0m arn                   = (known after apply)
+      [32m+[0m[0m assume_role_policy    = jsonencode(
+            {
+              [32m+[0m[0m Statement = [
+                  [32m+[0m[0m {
+                      [32m+[0m[0m Action    = "sts:AssumeRole"
+                      [32m+[0m[0m Effect    = "Allow"
+                      [32m+[0m[0m Principal = {
+                          [32m+[0m[0m Service = "lambda.amazonaws.com"
+                        }
+                      [32m+[0m[0m Sid       = "AllowLambdaAssumeRole"
+                    },
+                ]
+              [32m+[0m[0m Version   = "2012-10-17"
+            }
+        )
+      [32m+[0m[0m create_date           = (known after apply)
+      [32m+[0m[0m force_detach_policies = false
+      [32m+[0m[0m id                    = (known after apply)
+      [32m+[0m[0m managed_policy_arns   = (known after apply)
+      [32m+[0m[0m max_session_duration  = 3600
+      [32m+[0m[0m name                  = "northstar-ops-05-lambda-role"
+      [32m+[0m[0m name_prefix           = (known after apply)
+      [32m+[0m[0m path                  = "/"
+      [32m+[0m[0m tags_all              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m unique_id             = (known after apply)
+
+      [32m+[0m[0m inline_policy (known after apply)
+    }
+
+[1m  # aws_iam_role.runtime[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role" "runtime" {
+      [32m+[0m[0m arn                   = (known after apply)
+      [32m+[0m[0m assume_role_policy    = jsonencode(
+            {
+              [32m+[0m[0m Statement = [
+                  [32m+[0m[0m {
+                      [32m+[0m[0m Action    = "sts:AssumeRole"
+                      [32m+[0m[0m Condition = {
+                          [32m+[0m[0m ArnLike      = {
+                              [32m+[0m[0m "aws:SourceArn" = "arn:aws:bedrock-agentcore:us-east-1:246180681147:*"
+                            }
+                          [32m+[0m[0m StringEquals = {
+                              [32m+[0m[0m "aws:SourceAccount" = "246180681147"
+                            }
+                        }
+                      [32m+[0m[0m Effect    = "Allow"
+                      [32m+[0m[0m Principal = {
+                          [32m+[0m[0m Service = "bedrock-agentcore.amazonaws.com"
+                        }
+                      [32m+[0m[0m Sid       = "AllowAgentCoreRuntimeAssumeRole"
+                    },
+                ]
+              [32m+[0m[0m Version   = "2012-10-17"
+            }
+        )
+      [32m+[0m[0m create_date           = (known after apply)
+      [32m+[0m[0m force_detach_policies = false
+      [32m+[0m[0m id                    = (known after apply)
+      [32m+[0m[0m managed_policy_arns   = (known after apply)
+      [32m+[0m[0m max_session_duration  = 3600
+      [32m+[0m[0m name                  = "northstar-ops-05-runtime-role"
+      [32m+[0m[0m name_prefix           = (known after apply)
+      [32m+[0m[0m path                  = "/"
+      [32m+[0m[0m tags_all              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m unique_id             = (known after apply)
+
+      [32m+[0m[0m inline_policy (known after apply)
+    }
+
+[1m  # aws_iam_role.ui_task[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role" "ui_task" {
+      [32m+[0m[0m arn                   = (known after apply)
+      [32m+[0m[0m assume_role_policy    = jsonencode(
+            {
+              [32m+[0m[0m Statement = [
+                  [32m+[0m[0m {
+                      [32m+[0m[0m Action    = "sts:AssumeRole"
+                      [32m+[0m[0m Effect    = "Allow"
+                      [32m+[0m[0m Principal = {
+                          [32m+[0m[0m Service = "ecs-tasks.amazonaws.com"
+                        }
+                      [32m+[0m[0m Sid       = "AllowEcsTasksAssumeUiRole"
+                    },
+                ]
+              [32m+[0m[0m Version   = "2012-10-17"
+            }
+        )
+      [32m+[0m[0m create_date           = (known after apply)
+      [32m+[0m[0m force_detach_policies = false
+      [32m+[0m[0m id                    = (known after apply)
+      [32m+[0m[0m managed_policy_arns   = (known after apply)
+      [32m+[0m[0m max_session_duration  = 3600
+      [32m+[0m[0m name                  = "northstar-ops-05-ui-task-role"
+      [32m+[0m[0m name_prefix           = (known after apply)
+      [32m+[0m[0m path                  = "/"
+      [32m+[0m[0m tags_all              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m unique_id             = (known after apply)
+
+      [32m+[0m[0m inline_policy (known after apply)
+    }
+
+[1m  # aws_iam_role.workload[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role" "workload" {
+      [32m+[0m[0m arn                   = (known after apply)
+      [32m+[0m[0m assume_role_policy    = jsonencode(
+            {
+              [32m+[0m[0m Statement = [
+                  [32m+[0m[0m {
+                      [32m+[0m[0m Action    = "sts:AssumeRole"
+                      [32m+[0m[0m Effect    = "Allow"
+                      [32m+[0m[0m Principal = {
+                          [32m+[0m[0m AWS = [
+                              [32m+[0m[0m "arn:aws:iam::246180681147:user/genai-local-dev",
+                            ]
+                        }
+                      [32m+[0m[0m Sid       = "AllowLocalDevAssumeWorkloadRole"
+                    },
+                ]
+              [32m+[0m[0m Version   = "2012-10-17"
+            }
+        )
+      [32m+[0m[0m create_date           = (known after apply)
+      [32m+[0m[0m force_detach_policies = false
+      [32m+[0m[0m id                    = (known after apply)
+      [32m+[0m[0m managed_policy_arns   = (known after apply)
+      [32m+[0m[0m max_session_duration  = 3600
+      [32m+[0m[0m name                  = "northstar-ops-05-workload-role"
+      [32m+[0m[0m name_prefix           = (known after apply)
+      [32m+[0m[0m path                  = "/"
+      [32m+[0m[0m tags_all              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m unique_id             = (known after apply)
+
+      [32m+[0m[0m inline_policy (known after apply)
+    }
+
+[1m  # aws_iam_role_policy.gateway[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role_policy" "gateway" {
+      [32m+[0m[0m id          = (known after apply)
+      [32m+[0m[0m name        = "northstar-ops-05-gateway-lambda-invoke-policy"
+      [32m+[0m[0m name_prefix = (known after apply)
+      [32m+[0m[0m policy      = (known after apply)
+      [32m+[0m[0m role        = (known after apply)
+    }
+
+[1m  # aws_iam_role_policy.kb_service[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role_policy" "kb_service" {
+      [32m+[0m[0m id          = (known after apply)
+      [32m+[0m[0m name        = "northstar-ops-05-kb-s3-embeddings-policy"
+      [32m+[0m[0m name_prefix = (known after apply)
+      [32m+[0m[0m policy      = (known after apply)
+      [32m+[0m[0m role        = (known after apply)
+    }
+
+[1m  # aws_iam_role_policy.lambda[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role_policy" "lambda" {
+      [32m+[0m[0m id          = (known after apply)
+      [32m+[0m[0m name        = "northstar-ops-05-lambda-policy"
+      [32m+[0m[0m name_prefix = (known after apply)
+      [32m+[0m[0m policy      = (known after apply)
+      [32m+[0m[0m role        = (known after apply)
+    }
+
+[1m  # aws_iam_role_policy.runtime[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role_policy" "runtime" {
+      [32m+[0m[0m id          = (known after apply)
+      [32m+[0m[0m name        = "northstar-ops-05-runtime-policy"
+      [32m+[0m[0m name_prefix = (known after apply)
+      [32m+[0m[0m policy      = (known after apply)
+      [32m+[0m[0m role        = (known after apply)
+    }
+
+[1m  # aws_iam_role_policy.ui_task[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role_policy" "ui_task" {
+      [32m+[0m[0m id          = (known after apply)
+      [32m+[0m[0m name        = "northstar-ops-05-ui-task-policy"
+      [32m+[0m[0m name_prefix = (known after apply)
+      [32m+[0m[0m policy      = (known after apply)
+      [32m+[0m[0m role        = (known after apply)
+    }
+
+[1m  # aws_iam_role_policy.workload[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role_policy" "workload" {
+      [32m+[0m[0m id          = (known after apply)
+      [32m+[0m[0m name        = "northstar-ops-05-workload-policy"
+      [32m+[0m[0m name_prefix = (known after apply)
+      [32m+[0m[0m policy      = (known after apply)
+      [32m+[0m[0m role        = (known after apply)
+    }
+
+[1m  # aws_iam_role_policy_attachment.ecs_execution_managed[0m will be created
+[0m  [32m+[0m[0m resource "aws_iam_role_policy_attachment" "ecs_execution_managed" {
+      [32m+[0m[0m id         = (known after apply)
+      [32m+[0m[0m policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      [32m+[0m[0m role       = "northstar-ops-05-ecs-exec-role"
+    }
+
+[1m  # aws_internet_gateway.main[0m will be created
+[0m  [32m+[0m[0m resource "aws_internet_gateway" "main" {
+      [32m+[0m[0m arn      = (known after apply)
+      [32m+[0m[0m id       = (known after apply)
+      [32m+[0m[0m owner_id = (known after apply)
+      [32m+[0m[0m region   = "us-east-1"
+      [32m+[0m[0m tags     = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-igw"
+        }
+      [32m+[0m[0m tags_all = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-igw"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id   = (known after apply)
+    }
+
+[1m  # aws_lambda_function.get_employee_record[0m will be created
+[0m  [32m+[0m[0m resource "aws_lambda_function" "get_employee_record" {
+      [32m+[0m[0m architectures                  = (known after apply)
+      [32m+[0m[0m arn                            = (known after apply)
+      [32m+[0m[0m code_sha256                    = (known after apply)
+      [32m+[0m[0m description                    = "Read-only HR employee lookup MCP tool backed by DynamoDB"
+      [32m+[0m[0m filename                       = "./.terraform/get_employee_record.zip"
+      [32m+[0m[0m function_name                  = "northstar-ops-05-get-employee-record"
+      [32m+[0m[0m handler                        = "handler.lambda_handler"
+      [32m+[0m[0m id                             = (known after apply)
+      [32m+[0m[0m invoke_arn                     = (known after apply)
+      [32m+[0m[0m last_modified                  = (known after apply)
+      [32m+[0m[0m memory_size                    = 256
+      [32m+[0m[0m package_type                   = "Zip"
+      [32m+[0m[0m publish                        = false
+      [32m+[0m[0m qualified_arn                  = (known after apply)
+      [32m+[0m[0m qualified_invoke_arn           = (known after apply)
+      [32m+[0m[0m region                         = "us-east-1"
+      [32m+[0m[0m reserved_concurrent_executions = -1
+      [32m+[0m[0m response_streaming_invoke_arn  = (known after apply)
+      [32m+[0m[0m role                           = (known after apply)
+      [32m+[0m[0m runtime                        = "python3.13"
+      [32m+[0m[0m signing_job_arn                = (known after apply)
+      [32m+[0m[0m signing_profile_version_arn    = (known after apply)
+      [32m+[0m[0m skip_destroy                   = false
+      [32m+[0m[0m source_code_hash               = "aUEW3ABvFJcp2g7z+Yzc5WS0vhOnuiu/ahoF8dHbqqM="
+      [32m+[0m[0m source_code_size               = (known after apply)
+      [32m+[0m[0m tags_all                       = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m timeout                        = 15
+      [32m+[0m[0m version                        = (known after apply)
+
+      [32m+[0m[0m environment {
+          [32m+[0m[0m variables = {
+              [32m+[0m[0m "EMPLOYEES_TABLE" = "northstar-ops-05-employees"
+            }
+        }
+
+      [32m+[0m[0m ephemeral_storage (known after apply)
+
+      [32m+[0m[0m logging_config (known after apply)
+
+      [32m+[0m[0m tracing_config (known after apply)
+    }
+
+[1m  # aws_lb.main[0m will be created
+[0m  [32m+[0m[0m resource "aws_lb" "main" {
+      [32m+[0m[0m arn                                                          = (known after apply)
+      [32m+[0m[0m arn_suffix                                                   = (known after apply)
+      [32m+[0m[0m client_keep_alive                                            = 3600
+      [32m+[0m[0m desync_mitigation_mode                                       = "defensive"
+      [32m+[0m[0m dns_name                                                     = (known after apply)
+      [32m+[0m[0m drop_invalid_header_fields                                   = false
+      [32m+[0m[0m enable_deletion_protection                                   = false
+      [32m+[0m[0m enable_http2                                                 = true
+      [32m+[0m[0m enable_prefix_for_ipv6_source_nat                            = (known after apply)
+      [32m+[0m[0m enable_tls_version_and_cipher_suite_headers                  = false
+      [32m+[0m[0m enable_waf_fail_open                                         = false
+      [32m+[0m[0m enable_xff_client_port                                       = false
+      [32m+[0m[0m enable_zonal_shift                                           = false
+      [32m+[0m[0m enforce_security_group_inbound_rules_on_private_link_traffic = (known after apply)
+      [32m+[0m[0m id                                                           = (known after apply)
+      [32m+[0m[0m idle_timeout                                                 = 60
+      [32m+[0m[0m internal                                                     = false
+      [32m+[0m[0m ip_address_type                                              = (known after apply)
+      [32m+[0m[0m load_balancer_type                                           = "application"
+      [32m+[0m[0m name                                                         = "northstar-ops-05-alb"
+      [32m+[0m[0m name_prefix                                                  = (known after apply)
+      [32m+[0m[0m preserve_host_header                                         = false
+      [32m+[0m[0m region                                                       = "us-east-1"
+      [32m+[0m[0m secondary_ips_auto_assigned_per_subnet                       = (known after apply)
+      [32m+[0m[0m security_groups                                              = (known after apply)
+      [32m+[0m[0m subnets                                                      = (known after apply)
+      [32m+[0m[0m tags                                                         = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-alb"
+        }
+      [32m+[0m[0m tags_all                                                     = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-alb"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id                                                       = (known after apply)
+      [32m+[0m[0m xff_header_processing_mode                                   = "append"
+      [32m+[0m[0m zone_id                                                      = (known after apply)
+
+      [32m+[0m[0m subnet_mapping (known after apply)
+    }
+
+[1m  # aws_lb_listener.http[0m will be created
+[0m  [32m+[0m[0m resource "aws_lb_listener" "http" {
+      [32m+[0m[0m arn                                                                   = (known after apply)
+      [32m+[0m[0m id                                                                    = (known after apply)
+      [32m+[0m[0m load_balancer_arn                                                     = (known after apply)
+      [32m+[0m[0m port                                                                  = 80
+      [32m+[0m[0m protocol                                                              = "HTTP"
+      [32m+[0m[0m region                                                                = "us-east-1"
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_header_name               = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_issuer_header_name        = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_leaf_header_name          = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_serial_number_header_name = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_subject_header_name       = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_validity_header_name      = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_tls_cipher_suite_header_name              = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_tls_version_header_name                   = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_allow_credentials_header_value   = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_allow_headers_header_value       = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_allow_methods_header_value       = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_allow_origin_header_value        = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_expose_headers_header_value      = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_max_age_header_value             = (known after apply)
+      [32m+[0m[0m routing_http_response_content_security_policy_header_value            = (known after apply)
+      [32m+[0m[0m routing_http_response_server_enabled                                  = (known after apply)
+      [32m+[0m[0m routing_http_response_strict_transport_security_header_value          = (known after apply)
+      [32m+[0m[0m routing_http_response_x_content_type_options_header_value             = (known after apply)
+      [32m+[0m[0m routing_http_response_x_frame_options_header_value                    = (known after apply)
+      [32m+[0m[0m ssl_policy                                                            = (known after apply)
+      [32m+[0m[0m tags_all                                                              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m tcp_idle_timeout_seconds                                              = (known after apply)
+
+      [32m+[0m[0m default_action {
+          [32m+[0m[0m order = (known after apply)
+          [32m+[0m[0m type  = "redirect"
+
+          [32m+[0m[0m redirect {
+              [32m+[0m[0m host        = "#{host}"
+              [32m+[0m[0m path        = "/#{path}"
+              [32m+[0m[0m port        = "443"
+              [32m+[0m[0m protocol    = "HTTPS"
+              [32m+[0m[0m query       = "#{query}"
+              [32m+[0m[0m status_code = "HTTP_301"
+            }
+        }
+
+      [32m+[0m[0m mutual_authentication (known after apply)
+    }
+
+[1m  # aws_lb_listener.https[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_lb_listener" "https" {
+      [32m+[0m[0m arn                                                                   = (known after apply)
+      [32m+[0m[0m certificate_arn                                                       = (known after apply)
+      [32m+[0m[0m id                                                                    = (known after apply)
+      [32m+[0m[0m load_balancer_arn                                                     = (known after apply)
+      [32m+[0m[0m port                                                                  = 443
+      [32m+[0m[0m protocol                                                              = "HTTPS"
+      [32m+[0m[0m region                                                                = "us-east-1"
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_header_name               = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_issuer_header_name        = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_leaf_header_name          = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_serial_number_header_name = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_subject_header_name       = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_mtls_clientcert_validity_header_name      = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_tls_cipher_suite_header_name              = (known after apply)
+      [32m+[0m[0m routing_http_request_x_amzn_tls_version_header_name                   = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_allow_credentials_header_value   = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_allow_headers_header_value       = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_allow_methods_header_value       = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_allow_origin_header_value        = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_expose_headers_header_value      = (known after apply)
+      [32m+[0m[0m routing_http_response_access_control_max_age_header_value             = (known after apply)
+      [32m+[0m[0m routing_http_response_content_security_policy_header_value            = (known after apply)
+      [32m+[0m[0m routing_http_response_server_enabled                                  = (known after apply)
+      [32m+[0m[0m routing_http_response_strict_transport_security_header_value          = (known after apply)
+      [32m+[0m[0m routing_http_response_x_content_type_options_header_value             = (known after apply)
+      [32m+[0m[0m routing_http_response_x_frame_options_header_value                    = (known after apply)
+      [32m+[0m[0m ssl_policy                                                            = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+      [32m+[0m[0m tags_all                                                              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m tcp_idle_timeout_seconds                                              = (known after apply)
+
+      [32m+[0m[0m default_action {
+          [32m+[0m[0m order            = (known after apply)
+          [32m+[0m[0m target_group_arn = (known after apply)
+          [32m+[0m[0m type             = "forward"
+        }
+
+      [32m+[0m[0m mutual_authentication (known after apply)
+    }
+
+[1m  # aws_lb_target_group.ui[0m will be created
+[0m  [32m+[0m[0m resource "aws_lb_target_group" "ui" {
+      [32m+[0m[0m arn                                = (known after apply)
+      [32m+[0m[0m arn_suffix                         = (known after apply)
+      [32m+[0m[0m connection_termination             = (known after apply)
+      [32m+[0m[0m deregistration_delay               = "300"
+      [32m+[0m[0m id                                 = (known after apply)
+      [32m+[0m[0m ip_address_type                    = (known after apply)
+      [32m+[0m[0m lambda_multi_value_headers_enabled = false
+      [32m+[0m[0m load_balancer_arns                 = (known after apply)
+      [32m+[0m[0m load_balancing_algorithm_type      = (known after apply)
+      [32m+[0m[0m load_balancing_anomaly_mitigation  = (known after apply)
+      [32m+[0m[0m load_balancing_cross_zone_enabled  = (known after apply)
+      [32m+[0m[0m name                               = "northstar-ops-05-ui-tg"
+      [32m+[0m[0m name_prefix                        = (known after apply)
+      [32m+[0m[0m port                               = 7860
+      [32m+[0m[0m preserve_client_ip                 = (known after apply)
+      [32m+[0m[0m protocol                           = "HTTP"
+      [32m+[0m[0m protocol_version                   = (known after apply)
+      [32m+[0m[0m proxy_protocol_v2                  = false
+      [32m+[0m[0m region                             = "us-east-1"
+      [32m+[0m[0m slow_start                         = 0
+      [32m+[0m[0m tags_all                           = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m target_type                        = "ip"
+      [32m+[0m[0m vpc_id                             = (known after apply)
+
+      [32m+[0m[0m health_check {
+          [32m+[0m[0m enabled             = true
+          [32m+[0m[0m healthy_threshold   = 2
+          [32m+[0m[0m interval            = 30
+          [32m+[0m[0m matcher             = "200"
+          [32m+[0m[0m path                = "/"
+          [32m+[0m[0m port                = "traffic-port"
+          [32m+[0m[0m protocol            = "HTTP"
+          [32m+[0m[0m timeout             = 5
+          [32m+[0m[0m unhealthy_threshold = 3
+        }
+
+      [32m+[0m[0m stickiness {
+          [32m+[0m[0m cookie_duration = 3600
+          [32m+[0m[0m enabled         = true
+          [32m+[0m[0m type            = "lb_cookie"
+        }
+
+      [32m+[0m[0m target_failover (known after apply)
+
+      [32m+[0m[0m target_group_health (known after apply)
+
+      [32m+[0m[0m target_health_state (known after apply)
+    }
+
+[1m  # aws_nat_gateway.main[0m will be created
+[0m  [32m+[0m[0m resource "aws_nat_gateway" "main" {
+      [32m+[0m[0m allocation_id                      = (known after apply)
+      [32m+[0m[0m association_id                     = (known after apply)
+      [32m+[0m[0m auto_provision_zones               = (known after apply)
+      [32m+[0m[0m auto_scaling_ips                   = (known after apply)
+      [32m+[0m[0m availability_mode                  = (known after apply)
+      [32m+[0m[0m connectivity_type                  = "public"
+      [32m+[0m[0m id                                 = (known after apply)
+      [32m+[0m[0m network_interface_id               = (known after apply)
+      [32m+[0m[0m private_ip                         = (known after apply)
+      [32m+[0m[0m public_ip                          = (known after apply)
+      [32m+[0m[0m region                             = "us-east-1"
+      [32m+[0m[0m regional_nat_gateway_address       = (known after apply)
+      [32m+[0m[0m regional_nat_gateway_auto_mode     = (known after apply)
+      [32m+[0m[0m route_table_id                     = (known after apply)
+      [32m+[0m[0m secondary_allocation_ids           = (known after apply)
+      [32m+[0m[0m secondary_private_ip_address_count = (known after apply)
+      [32m+[0m[0m secondary_private_ip_addresses     = (known after apply)
+      [32m+[0m[0m subnet_id                          = (known after apply)
+      [32m+[0m[0m tags                               = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-nat"
+        }
+      [32m+[0m[0m tags_all                           = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-nat"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id                             = (known after apply)
+    }
+
+[1m  # aws_route53_record.acm_validation["ops-agent.javeed.link"][0m will be created
+[0m  [32m+[0m[0m resource "aws_route53_record" "acm_validation" {
+      [32m+[0m[0m allow_overwrite = true
+      [32m+[0m[0m fqdn            = (known after apply)
+      [32m+[0m[0m id              = (known after apply)
+      [32m+[0m[0m name            = (known after apply)
+      [32m+[0m[0m records         = (known after apply)
+      [32m+[0m[0m ttl             = 60
+      [32m+[0m[0m type            = (known after apply)
+      [32m+[0m[0m zone_id         = "Z04073783PAPZMW4ZO0PZ"
+    }
+
+[1m  # aws_route53_record.ui_alias[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_route53_record" "ui_alias" {
+      [32m+[0m[0m allow_overwrite = (known after apply)
+      [32m+[0m[0m fqdn            = (known after apply)
+      [32m+[0m[0m id              = (known after apply)
+      [32m+[0m[0m name            = "ops-agent.javeed.link"
+      [32m+[0m[0m type            = "A"
+      [32m+[0m[0m zone_id         = "Z04073783PAPZMW4ZO0PZ"
+
+      [32m+[0m[0m alias {
+          [32m+[0m[0m evaluate_target_health = true
+          [32m+[0m[0m name                   = (known after apply)
+          [32m+[0m[0m zone_id                = (known after apply)
+        }
+    }
+
+[1m  # aws_route_table.private[0m will be created
+[0m  [32m+[0m[0m resource "aws_route_table" "private" {
+      [32m+[0m[0m arn              = (known after apply)
+      [32m+[0m[0m id               = (known after apply)
+      [32m+[0m[0m owner_id         = (known after apply)
+      [32m+[0m[0m propagating_vgws = (known after apply)
+      [32m+[0m[0m region           = "us-east-1"
+      [32m+[0m[0m route            = [
+          [32m+[0m[0m {
+              [32m+[0m[0m cidr_block                 = "0.0.0.0/0"
+              [32m+[0m[0m nat_gateway_id             = (known after apply)
+                [90m# (12 unchanged attributes hidden)[0m[0m
+            },
+        ]
+      [32m+[0m[0m tags             = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-private-rt"
+        }
+      [32m+[0m[0m tags_all         = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-private-rt"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id           = (known after apply)
+    }
+
+[1m  # aws_route_table.public[0m will be created
+[0m  [32m+[0m[0m resource "aws_route_table" "public" {
+      [32m+[0m[0m arn              = (known after apply)
+      [32m+[0m[0m id               = (known after apply)
+      [32m+[0m[0m owner_id         = (known after apply)
+      [32m+[0m[0m propagating_vgws = (known after apply)
+      [32m+[0m[0m region           = "us-east-1"
+      [32m+[0m[0m route            = [
+          [32m+[0m[0m {
+              [32m+[0m[0m cidr_block                 = "0.0.0.0/0"
+              [32m+[0m[0m gateway_id                 = (known after apply)
+                [90m# (12 unchanged attributes hidden)[0m[0m
+            },
+        ]
+      [32m+[0m[0m tags             = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-public-rt"
+        }
+      [32m+[0m[0m tags_all         = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-public-rt"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id           = (known after apply)
+    }
+
+[1m  # aws_route_table_association.private[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_route_table_association" "private" {
+      [32m+[0m[0m id             = (known after apply)
+      [32m+[0m[0m region         = "us-east-1"
+      [32m+[0m[0m route_table_id = (known after apply)
+      [32m+[0m[0m subnet_id      = (known after apply)
+    }
+
+[1m  # aws_route_table_association.private[1][0m will be created
+[0m  [32m+[0m[0m resource "aws_route_table_association" "private" {
+      [32m+[0m[0m id             = (known after apply)
+      [32m+[0m[0m region         = "us-east-1"
+      [32m+[0m[0m route_table_id = (known after apply)
+      [32m+[0m[0m subnet_id      = (known after apply)
+    }
+
+[1m  # aws_route_table_association.public[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_route_table_association" "public" {
+      [32m+[0m[0m id             = (known after apply)
+      [32m+[0m[0m region         = "us-east-1"
+      [32m+[0m[0m route_table_id = (known after apply)
+      [32m+[0m[0m subnet_id      = (known after apply)
+    }
+
+[1m  # aws_route_table_association.public[1][0m will be created
+[0m  [32m+[0m[0m resource "aws_route_table_association" "public" {
+      [32m+[0m[0m id             = (known after apply)
+      [32m+[0m[0m region         = "us-east-1"
+      [32m+[0m[0m route_table_id = (known after apply)
+      [32m+[0m[0m subnet_id      = (known after apply)
+    }
+
+[1m  # aws_s3_bucket.handbook[0m will be created
+[0m  [32m+[0m[0m resource "aws_s3_bucket" "handbook" {
+      [32m+[0m[0m acceleration_status         = (known after apply)
+      [32m+[0m[0m acl                         = (known after apply)
+      [32m+[0m[0m arn                         = (known after apply)
+      [32m+[0m[0m bucket                      = "northstar-ops-05-kb-246180681147"
+      [32m+[0m[0m bucket_domain_name          = (known after apply)
+      [32m+[0m[0m bucket_namespace            = (known after apply)
+      [32m+[0m[0m bucket_prefix               = (known after apply)
+      [32m+[0m[0m bucket_region               = (known after apply)
+      [32m+[0m[0m bucket_regional_domain_name = (known after apply)
+      [32m+[0m[0m force_destroy               = true
+      [32m+[0m[0m hosted_zone_id              = (known after apply)
+      [32m+[0m[0m id                          = (known after apply)
+      [32m+[0m[0m object_lock_enabled         = (known after apply)
+      [32m+[0m[0m policy                      = (known after apply)
+      [32m+[0m[0m region                      = "us-east-1"
+      [32m+[0m[0m request_payer               = (known after apply)
+      [32m+[0m[0m tags_all                    = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m website_domain              = (known after apply)
+      [32m+[0m[0m website_endpoint            = (known after apply)
+
+      [32m+[0m[0m cors_rule (known after apply)
+
+      [32m+[0m[0m grant (known after apply)
+
+      [32m+[0m[0m lifecycle_rule (known after apply)
+
+      [32m+[0m[0m logging (known after apply)
+
+      [32m+[0m[0m object_lock_configuration (known after apply)
+
+      [32m+[0m[0m replication_configuration (known after apply)
+
+      [32m+[0m[0m server_side_encryption_configuration (known after apply)
+
+      [32m+[0m[0m versioning (known after apply)
+
+      [32m+[0m[0m website (known after apply)
+    }
+
+[1m  # aws_s3_bucket_public_access_block.handbook[0m will be created
+[0m  [32m+[0m[0m resource "aws_s3_bucket_public_access_block" "handbook" {
+      [32m+[0m[0m block_public_acls       = true
+      [32m+[0m[0m block_public_policy     = true
+      [32m+[0m[0m bucket                  = (known after apply)
+      [32m+[0m[0m id                      = (known after apply)
+      [32m+[0m[0m ignore_public_acls      = true
+      [32m+[0m[0m region                  = "us-east-1"
+      [32m+[0m[0m restrict_public_buckets = true
+    }
+
+[1m  # aws_s3_object.handbook_docs["01_pto_and_leave.md"][0m will be created
+[0m  [32m+[0m[0m resource "aws_s3_object" "handbook_docs" {
+      [32m+[0m[0m acl                                   = (known after apply)
+      [32m+[0m[0m arn                                   = (known after apply)
+      [32m+[0m[0m bucket                                = (known after apply)
+      [32m+[0m[0m bucket_key_enabled                    = (known after apply)
+      [32m+[0m[0m checksum_crc32                        = (known after apply)
+      [32m+[0m[0m checksum_crc32c                       = (known after apply)
+      [32m+[0m[0m checksum_crc64nvme                    = (known after apply)
+      [32m+[0m[0m checksum_sha1                         = (known after apply)
+      [32m+[0m[0m checksum_sha256                       = (known after apply)
+      [32m+[0m[0m content_type                          = "text/markdown; charset=utf-8"
+      [32m+[0m[0m etag                                  = "41c405cfedfea68829ffbaaf570d7c73"
+      [32m+[0m[0m force_destroy                         = false
+      [32m+[0m[0m id                                    = (known after apply)
+      [32m+[0m[0m key                                   = "handbook/01_pto_and_leave.md"
+      [32m+[0m[0m kms_key_id                            = (known after apply)
+      [32m+[0m[0m object_lock_event_hold                = (known after apply)
+      [32m+[0m[0m object_lock_event_hold_duration_days  = (known after apply)
+      [32m+[0m[0m object_lock_event_hold_duration_years = (known after apply)
+      [32m+[0m[0m object_lock_retain_until_date         = (known after apply)
+      [32m+[0m[0m region                                = "us-east-1"
+      [32m+[0m[0m server_side_encryption                = (known after apply)
+      [32m+[0m[0m source                                = "./../data/northstar_handbook/01_pto_and_leave.md"
+      [32m+[0m[0m storage_class                         = (known after apply)
+      [32m+[0m[0m tags_all                              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m version_id                            = (known after apply)
+    }
+
+[1m  # aws_s3_object.handbook_docs["02_remote_and_hybrid_work.md"][0m will be created
+[0m  [32m+[0m[0m resource "aws_s3_object" "handbook_docs" {
+      [32m+[0m[0m acl                                   = (known after apply)
+      [32m+[0m[0m arn                                   = (known after apply)
+      [32m+[0m[0m bucket                                = (known after apply)
+      [32m+[0m[0m bucket_key_enabled                    = (known after apply)
+      [32m+[0m[0m checksum_crc32                        = (known after apply)
+      [32m+[0m[0m checksum_crc32c                       = (known after apply)
+      [32m+[0m[0m checksum_crc64nvme                    = (known after apply)
+      [32m+[0m[0m checksum_sha1                         = (known after apply)
+      [32m+[0m[0m checksum_sha256                       = (known after apply)
+      [32m+[0m[0m content_type                          = "text/markdown; charset=utf-8"
+      [32m+[0m[0m etag                                  = "67a4e83f5ca53cf466310af523618f1f"
+      [32m+[0m[0m force_destroy                         = false
+      [32m+[0m[0m id                                    = (known after apply)
+      [32m+[0m[0m key                                   = "handbook/02_remote_and_hybrid_work.md"
+      [32m+[0m[0m kms_key_id                            = (known after apply)
+      [32m+[0m[0m object_lock_event_hold                = (known after apply)
+      [32m+[0m[0m object_lock_event_hold_duration_days  = (known after apply)
+      [32m+[0m[0m object_lock_event_hold_duration_years = (known after apply)
+      [32m+[0m[0m object_lock_retain_until_date         = (known after apply)
+      [32m+[0m[0m region                                = "us-east-1"
+      [32m+[0m[0m server_side_encryption                = (known after apply)
+      [32m+[0m[0m source                                = "./../data/northstar_handbook/02_remote_and_hybrid_work.md"
+      [32m+[0m[0m storage_class                         = (known after apply)
+      [32m+[0m[0m tags_all                              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m version_id                            = (known after apply)
+    }
+
+[1m  # aws_s3_object.handbook_docs["03_expenses_and_travel.md"][0m will be created
+[0m  [32m+[0m[0m resource "aws_s3_object" "handbook_docs" {
+      [32m+[0m[0m acl                                   = (known after apply)
+      [32m+[0m[0m arn                                   = (known after apply)
+      [32m+[0m[0m bucket                                = (known after apply)
+      [32m+[0m[0m bucket_key_enabled                    = (known after apply)
+      [32m+[0m[0m checksum_crc32                        = (known after apply)
+      [32m+[0m[0m checksum_crc32c                       = (known after apply)
+      [32m+[0m[0m checksum_crc64nvme                    = (known after apply)
+      [32m+[0m[0m checksum_sha1                         = (known after apply)
+      [32m+[0m[0m checksum_sha256                       = (known after apply)
+      [32m+[0m[0m content_type                          = "text/markdown; charset=utf-8"
+      [32m+[0m[0m etag                                  = "2df472823745f93c461f0293811d24cb"
+      [32m+[0m[0m force_destroy                         = false
+      [32m+[0m[0m id                                    = (known after apply)
+      [32m+[0m[0m key                                   = "handbook/03_expenses_and_travel.md"
+      [32m+[0m[0m kms_key_id                            = (known after apply)
+      [32m+[0m[0m object_lock_event_hold                = (known after apply)
+      [32m+[0m[0m object_lock_event_hold_duration_days  = (known after apply)
+      [32m+[0m[0m object_lock_event_hold_duration_years = (known after apply)
+      [32m+[0m[0m object_lock_retain_until_date         = (known after apply)
+      [32m+[0m[0m region                                = "us-east-1"
+      [32m+[0m[0m server_side_encryption                = (known after apply)
+      [32m+[0m[0m source                                = "./../data/northstar_handbook/03_expenses_and_travel.md"
+      [32m+[0m[0m storage_class                         = (known after apply)
+      [32m+[0m[0m tags_all                              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m version_id                            = (known after apply)
+    }
+
+[1m  # aws_s3_object.handbook_docs["04_it_security_and_equipment.md"][0m will be created
+[0m  [32m+[0m[0m resource "aws_s3_object" "handbook_docs" {
+      [32m+[0m[0m acl                                   = (known after apply)
+      [32m+[0m[0m arn                                   = (known after apply)
+      [32m+[0m[0m bucket                                = (known after apply)
+      [32m+[0m[0m bucket_key_enabled                    = (known after apply)
+      [32m+[0m[0m checksum_crc32                        = (known after apply)
+      [32m+[0m[0m checksum_crc32c                       = (known after apply)
+      [32m+[0m[0m checksum_crc64nvme                    = (known after apply)
+      [32m+[0m[0m checksum_sha1                         = (known after apply)
+      [32m+[0m[0m checksum_sha256                       = (known after apply)
+      [32m+[0m[0m content_type                          = "text/markdown; charset=utf-8"
+      [32m+[0m[0m etag                                  = "1a3d4781d2c4e7ff44374cee8a63cf13"
+      [32m+[0m[0m force_destroy                         = false
+      [32m+[0m[0m id                                    = (known after apply)
+      [32m+[0m[0m key                                   = "handbook/04_it_security_and_equipment.md"
+      [32m+[0m[0m kms_key_id                            = (known after apply)
+      [32m+[0m[0m object_lock_event_hold                = (known after apply)
+      [32m+[0m[0m object_lock_event_hold_duration_days  = (known after apply)
+      [32m+[0m[0m object_lock_event_hold_duration_years = (known after apply)
+      [32m+[0m[0m object_lock_retain_until_date         = (known after apply)
+      [32m+[0m[0m region                                = "us-east-1"
+      [32m+[0m[0m server_side_encryption                = (known after apply)
+      [32m+[0m[0m source                                = "./../data/northstar_handbook/04_it_security_and_equipment.md"
+      [32m+[0m[0m storage_class                         = (known after apply)
+      [32m+[0m[0m tags_all                              = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m version_id                            = (known after apply)
+    }
+
+[1m  # aws_security_group.alb[0m will be created
+[0m  [32m+[0m[0m resource "aws_security_group" "alb" {
+      [32m+[0m[0m arn                    = (known after apply)
+      [32m+[0m[0m description            = "Allow HTTP/HTTPS ingress to Application Load Balancer"
+      [32m+[0m[0m egress                 = [
+          [32m+[0m[0m {
+              [32m+[0m[0m cidr_blocks      = [
+                  [32m+[0m[0m "0.0.0.0/0",
+                ]
+              [32m+[0m[0m description      = "Outbound traffic to ECS Fargate UI targets"
+              [32m+[0m[0m from_port        = 0
+              [32m+[0m[0m ipv6_cidr_blocks = []
+              [32m+[0m[0m prefix_list_ids  = []
+              [32m+[0m[0m protocol         = "-1"
+              [32m+[0m[0m security_groups  = []
+              [32m+[0m[0m self             = false
+              [32m+[0m[0m to_port          = 0
+            },
+        ]
+      [32m+[0m[0m id                     = (known after apply)
+      [32m+[0m[0m ingress                = [
+          [32m+[0m[0m {
+              [32m+[0m[0m cidr_blocks      = [
+                  [32m+[0m[0m "0.0.0.0/0",
+                ]
+              [32m+[0m[0m description      = "HTTP ingress (redirects to HTTPS when custom domain is enabled)"
+              [32m+[0m[0m from_port        = 80
+              [32m+[0m[0m ipv6_cidr_blocks = []
+              [32m+[0m[0m prefix_list_ids  = []
+              [32m+[0m[0m protocol         = "tcp"
+              [32m+[0m[0m security_groups  = []
+              [32m+[0m[0m self             = false
+              [32m+[0m[0m to_port          = 80
+            },
+          [32m+[0m[0m {
+              [32m+[0m[0m cidr_blocks      = [
+                  [32m+[0m[0m "0.0.0.0/0",
+                ]
+              [32m+[0m[0m description      = "HTTPS ingress for ACM TLS listener"
+              [32m+[0m[0m from_port        = 443
+              [32m+[0m[0m ipv6_cidr_blocks = []
+              [32m+[0m[0m prefix_list_ids  = []
+              [32m+[0m[0m protocol         = "tcp"
+              [32m+[0m[0m security_groups  = []
+              [32m+[0m[0m self             = false
+              [32m+[0m[0m to_port          = 443
+            },
+        ]
+      [32m+[0m[0m name                   = "northstar-ops-05-alb-sg"
+      [32m+[0m[0m name_prefix            = (known after apply)
+      [32m+[0m[0m owner_id               = (known after apply)
+      [32m+[0m[0m region                 = "us-east-1"
+      [32m+[0m[0m revoke_rules_on_delete = false
+      [32m+[0m[0m tags                   = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-alb-sg"
+        }
+      [32m+[0m[0m tags_all               = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-alb-sg"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id                 = (known after apply)
+    }
+
+[1m  # aws_security_group.ecs_ui[0m will be created
+[0m  [32m+[0m[0m resource "aws_security_group" "ecs_ui" {
+      [32m+[0m[0m arn                    = (known after apply)
+      [32m+[0m[0m description            = "Allow Gradio UI port exclusively from ALB Security Group"
+      [32m+[0m[0m egress                 = [
+          [32m+[0m[0m {
+              [32m+[0m[0m cidr_blocks      = [
+                  [32m+[0m[0m "0.0.0.0/0",
+                ]
+              [32m+[0m[0m description      = "Outbound via NAT Gateway to ECR, CloudWatch Logs, AgentCore Runtime, and DynamoDB"
+              [32m+[0m[0m from_port        = 0
+              [32m+[0m[0m ipv6_cidr_blocks = []
+              [32m+[0m[0m prefix_list_ids  = []
+              [32m+[0m[0m protocol         = "-1"
+              [32m+[0m[0m security_groups  = []
+              [32m+[0m[0m self             = false
+              [32m+[0m[0m to_port          = 0
+            },
+        ]
+      [32m+[0m[0m id                     = (known after apply)
+      [32m+[0m[0m ingress                = [
+          [32m+[0m[0m {
+              [32m+[0m[0m cidr_blocks      = []
+              [32m+[0m[0m description      = "Gradio container port from ALB SG only"
+              [32m+[0m[0m from_port        = 7860
+              [32m+[0m[0m ipv6_cidr_blocks = []
+              [32m+[0m[0m prefix_list_ids  = []
+              [32m+[0m[0m protocol         = "tcp"
+              [32m+[0m[0m security_groups  = (known after apply)
+              [32m+[0m[0m self             = false
+              [32m+[0m[0m to_port          = 7860
+            },
+        ]
+      [32m+[0m[0m name                   = "northstar-ops-05-ecs-ui-sg"
+      [32m+[0m[0m name_prefix            = (known after apply)
+      [32m+[0m[0m owner_id               = (known after apply)
+      [32m+[0m[0m region                 = "us-east-1"
+      [32m+[0m[0m revoke_rules_on_delete = false
+      [32m+[0m[0m tags                   = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-ecs-ui-sg"
+        }
+      [32m+[0m[0m tags_all               = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-ecs-ui-sg"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id                 = (known after apply)
+    }
+
+[1m  # aws_subnet.private[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_subnet" "private" {
+      [32m+[0m[0m arn                                            = (known after apply)
+      [32m+[0m[0m assign_ipv6_address_on_creation                = false
+      [32m+[0m[0m availability_zone                              = "us-east-1a"
+      [32m+[0m[0m availability_zone_id                           = (known after apply)
+      [32m+[0m[0m cidr_block                                     = "10.50.11.0/24"
+      [32m+[0m[0m enable_dns64                                   = false
+      [32m+[0m[0m enable_resource_name_dns_a_record_on_launch    = false
+      [32m+[0m[0m enable_resource_name_dns_aaaa_record_on_launch = false
+      [32m+[0m[0m id                                             = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block                                = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block_association_id                 = (known after apply)
+      [32m+[0m[0m ipv6_native                                    = false
+      [32m+[0m[0m map_public_ip_on_launch                        = false
+      [32m+[0m[0m network_firewall_connectivity_type             = (known after apply)
+      [32m+[0m[0m owner_id                                       = (known after apply)
+      [32m+[0m[0m private_dns_hostname_type_on_launch            = (known after apply)
+      [32m+[0m[0m region                                         = "us-east-1"
+      [32m+[0m[0m tags                                           = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-private-1"
+        }
+      [32m+[0m[0m tags_all                                       = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-private-1"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id                                         = (known after apply)
+    }
+
+[1m  # aws_subnet.private[1][0m will be created
+[0m  [32m+[0m[0m resource "aws_subnet" "private" {
+      [32m+[0m[0m arn                                            = (known after apply)
+      [32m+[0m[0m assign_ipv6_address_on_creation                = false
+      [32m+[0m[0m availability_zone                              = "us-east-1b"
+      [32m+[0m[0m availability_zone_id                           = (known after apply)
+      [32m+[0m[0m cidr_block                                     = "10.50.12.0/24"
+      [32m+[0m[0m enable_dns64                                   = false
+      [32m+[0m[0m enable_resource_name_dns_a_record_on_launch    = false
+      [32m+[0m[0m enable_resource_name_dns_aaaa_record_on_launch = false
+      [32m+[0m[0m id                                             = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block                                = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block_association_id                 = (known after apply)
+      [32m+[0m[0m ipv6_native                                    = false
+      [32m+[0m[0m map_public_ip_on_launch                        = false
+      [32m+[0m[0m network_firewall_connectivity_type             = (known after apply)
+      [32m+[0m[0m owner_id                                       = (known after apply)
+      [32m+[0m[0m private_dns_hostname_type_on_launch            = (known after apply)
+      [32m+[0m[0m region                                         = "us-east-1"
+      [32m+[0m[0m tags                                           = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-private-2"
+        }
+      [32m+[0m[0m tags_all                                       = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-private-2"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id                                         = (known after apply)
+    }
+
+[1m  # aws_subnet.public[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_subnet" "public" {
+      [32m+[0m[0m arn                                            = (known after apply)
+      [32m+[0m[0m assign_ipv6_address_on_creation                = false
+      [32m+[0m[0m availability_zone                              = "us-east-1a"
+      [32m+[0m[0m availability_zone_id                           = (known after apply)
+      [32m+[0m[0m cidr_block                                     = "10.50.1.0/24"
+      [32m+[0m[0m enable_dns64                                   = false
+      [32m+[0m[0m enable_resource_name_dns_a_record_on_launch    = false
+      [32m+[0m[0m enable_resource_name_dns_aaaa_record_on_launch = false
+      [32m+[0m[0m id                                             = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block                                = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block_association_id                 = (known after apply)
+      [32m+[0m[0m ipv6_native                                    = false
+      [32m+[0m[0m map_public_ip_on_launch                        = true
+      [32m+[0m[0m network_firewall_connectivity_type             = (known after apply)
+      [32m+[0m[0m owner_id                                       = (known after apply)
+      [32m+[0m[0m private_dns_hostname_type_on_launch            = (known after apply)
+      [32m+[0m[0m region                                         = "us-east-1"
+      [32m+[0m[0m tags                                           = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-public-1"
+        }
+      [32m+[0m[0m tags_all                                       = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-public-1"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id                                         = (known after apply)
+    }
+
+[1m  # aws_subnet.public[1][0m will be created
+[0m  [32m+[0m[0m resource "aws_subnet" "public" {
+      [32m+[0m[0m arn                                            = (known after apply)
+      [32m+[0m[0m assign_ipv6_address_on_creation                = false
+      [32m+[0m[0m availability_zone                              = "us-east-1b"
+      [32m+[0m[0m availability_zone_id                           = (known after apply)
+      [32m+[0m[0m cidr_block                                     = "10.50.2.0/24"
+      [32m+[0m[0m enable_dns64                                   = false
+      [32m+[0m[0m enable_resource_name_dns_a_record_on_launch    = false
+      [32m+[0m[0m enable_resource_name_dns_aaaa_record_on_launch = false
+      [32m+[0m[0m id                                             = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block                                = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block_association_id                 = (known after apply)
+      [32m+[0m[0m ipv6_native                                    = false
+      [32m+[0m[0m map_public_ip_on_launch                        = true
+      [32m+[0m[0m network_firewall_connectivity_type             = (known after apply)
+      [32m+[0m[0m owner_id                                       = (known after apply)
+      [32m+[0m[0m private_dns_hostname_type_on_launch            = (known after apply)
+      [32m+[0m[0m region                                         = "us-east-1"
+      [32m+[0m[0m tags                                           = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-public-2"
+        }
+      [32m+[0m[0m tags_all                                       = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-public-2"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+      [32m+[0m[0m vpc_id                                         = (known after apply)
+    }
+
+[1m  # aws_vpc.main[0m will be created
+[0m  [32m+[0m[0m resource "aws_vpc" "main" {
+      [32m+[0m[0m arn                                  = (known after apply)
+      [32m+[0m[0m cidr_block                           = "10.50.0.0/16"
+      [32m+[0m[0m default_network_acl_id               = (known after apply)
+      [32m+[0m[0m default_route_table_id               = (known after apply)
+      [32m+[0m[0m default_security_group_id            = (known after apply)
+      [32m+[0m[0m dhcp_options_id                      = (known after apply)
+      [32m+[0m[0m enable_dns_hostnames                 = true
+      [32m+[0m[0m enable_dns_support                   = true
+      [32m+[0m[0m enable_network_address_usage_metrics = (known after apply)
+      [32m+[0m[0m id                                   = (known after apply)
+      [32m+[0m[0m instance_tenancy                     = "default"
+      [32m+[0m[0m ipv6_association_id                  = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block                      = (known after apply)
+      [32m+[0m[0m ipv6_cidr_block_network_border_group = (known after apply)
+      [32m+[0m[0m main_route_table_id                  = (known after apply)
+      [32m+[0m[0m network_firewall_association         = (known after apply)
+      [32m+[0m[0m owner_id                             = (known after apply)
+      [32m+[0m[0m region                               = "us-east-1"
+      [32m+[0m[0m tags                                 = {
+          [32m+[0m[0m "Name" = "northstar-ops-05-vpc"
+        }
+      [32m+[0m[0m tags_all                             = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Name"        = "northstar-ops-05-vpc"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+    }
+
+[1m  # aws_wafv2_web_acl.alb[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_wafv2_web_acl" "alb" {
+      [32m+[0m[0m application_integration_url = (known after apply)
+      [32m+[0m[0m arn                         = (known after apply)
+      [32m+[0m[0m capacity                    = (known after apply)
+      [32m+[0m[0m description                 = "Regional WAFv2 protecting the northstar-ops-05 ALB against bots, floods, and OWASP exploits"
+      [32m+[0m[0m id                          = (known after apply)
+      [32m+[0m[0m lock_token                  = (known after apply)
+      [32m+[0m[0m name                        = "northstar-ops-05-alb-waf"
+      [32m+[0m[0m name_prefix                 = (known after apply)
+      [32m+[0m[0m region                      = "us-east-1"
+      [32m+[0m[0m scope                       = "REGIONAL"
+      [32m+[0m[0m tags_all                    = {
+          [32m+[0m[0m "Environment" = "sandbox"
+          [32m+[0m[0m "ManagedBy"   = "Terraform"
+          [32m+[0m[0m "Project"     = "northstar-ops-05"
+        }
+
+      [32m+[0m[0m default_action {
+          [32m+[0m[0m allow {
+            }
+        }
+
+      [32m+[0m[0m rule {
+          [32m+[0m[0m name     = "ip-rate-limit"
+          [32m+[0m[0m priority = 10
+
+          [32m+[0m[0m action {
+              [32m+[0m[0m block {
+                }
+            }
+
+          [32m+[0m[0m statement {
+              [32m+[0m[0m rate_based_statement {
+                  [32m+[0m[0m aggregate_key_type    = "IP"
+                  [32m+[0m[0m evaluation_window_sec = 300
+                  [32m+[0m[0m limit                 = 100
+                }
+            }
+
+          [32m+[0m[0m visibility_config {
+              [32m+[0m[0m cloudwatch_metrics_enabled = true
+              [32m+[0m[0m metric_name                = "northstar-ops-05-ip-rate-limit"
+              [32m+[0m[0m sampled_requests_enabled   = true
+            }
+        }
+      [32m+[0m[0m rule {
+          [32m+[0m[0m name     = "aws-managed-common-rules"
+          [32m+[0m[0m priority = 20
+
+          [32m+[0m[0m override_action {
+              [32m+[0m[0m none {}
+            }
+
+          [32m+[0m[0m statement {
+              [32m+[0m[0m managed_rule_group_statement {
+                  [32m+[0m[0m name        = "AWSManagedRulesCommonRuleSet"
+                  [32m+[0m[0m vendor_name = "AWS"
+                    [90m# (1 unchanged attribute hidden)[0m[0m
+
+                  [32m+[0m[0m rule_action_override {
+                      [32m+[0m[0m name = "SizeRestrictions_BODY"
+
+                      [32m+[0m[0m action_to_use {
+                          [32m+[0m[0m count {
+                            }
+                        }
+                    }
+                }
+            }
+
+          [32m+[0m[0m visibility_config {
+              [32m+[0m[0m cloudwatch_metrics_enabled = true
+              [32m+[0m[0m metric_name                = "northstar-ops-05-common-rules"
+              [32m+[0m[0m sampled_requests_enabled   = true
+            }
+        }
+      [32m+[0m[0m rule {
+          [32m+[0m[0m name     = "aws-managed-known-bad-inputs"
+          [32m+[0m[0m priority = 30
+
+          [32m+[0m[0m override_action {
+              [32m+[0m[0m none {}
+            }
+
+          [32m+[0m[0m statement {
+              [32m+[0m[0m managed_rule_group_statement {
+                  [32m+[0m[0m name        = "AWSManagedRulesKnownBadInputsRuleSet"
+                  [32m+[0m[0m vendor_name = "AWS"
+                    [90m# (1 unchanged attribute hidden)[0m[0m
+                }
+            }
+
+          [32m+[0m[0m visibility_config {
+              [32m+[0m[0m cloudwatch_metrics_enabled = true
+              [32m+[0m[0m metric_name                = "northstar-ops-05-known-bad-inputs"
+              [32m+[0m[0m sampled_requests_enabled   = true
+            }
+        }
+
+      [32m+[0m[0m visibility_config {
+          [32m+[0m[0m cloudwatch_metrics_enabled = true
+          [32m+[0m[0m metric_name                = "northstar-ops-05-alb-waf"
+          [32m+[0m[0m sampled_requests_enabled   = true
+        }
+    }
+
+[1m  # aws_wafv2_web_acl_association.alb[0][0m will be created
+[0m  [32m+[0m[0m resource "aws_wafv2_web_acl_association" "alb" {
+      [32m+[0m[0m id           = (known after apply)
+      [32m+[0m[0m region       = "us-east-1"
+      [32m+[0m[0m resource_arn = (known after apply)
+      [32m+[0m[0m web_acl_arn  = (known after apply)
+    }
+
+[1mPlan:[0m [0m68 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  [32m+[0m[0m agent_ecr_repository_url    = (known after apply)
+  [32m+[0m[0m agentcore_gateway_id        = (known after apply)
+  [32m+[0m[0m agentcore_gateway_url       = (known after apply)
+  [32m+[0m[0m agentcore_memory_id         = (known after apply)
+  [32m+[0m[0m alb_url                     = (known after apply)
+  [32m+[0m[0m app_url                     = "https://ops-agent.javeed.link"
+  [32m+[0m[0m data_source_id              = (known after apply)
+  [32m+[0m[0m dynamodb_tables             = {
+      [32m+[0m[0m audit_log       = "northstar-ops-05-audit-log"
+      [32m+[0m[0m employees       = "northstar-ops-05-employees"
+      [32m+[0m[0m expense_claims  = "northstar-ops-05-expense-claims"
+      [32m+[0m[0m pending_actions = "northstar-ops-05-pending-actions"
+      [32m+[0m[0m pto_requests    = "northstar-ops-05-pto-requests"
+    }
+  [32m+[0m[0m employee_lambda_arn         = (known after apply)
+  [32m+[0m[0m kb_service_role_arn         = (known after apply)
+  [32m+[0m[0m knowledge_base_id           = (known after apply)
+  [32m+[0m[0m runtime_role_arn            = (known after apply)
+  [32m+[0m[0m s3_bucket_name              = "northstar-ops-05-kb-246180681147"
+  [32m+[0m[0m ui_ecr_repository_url       = (known after apply)
+  [32m+[0m[0m waf_web_acl_arn             = (known after apply)
+  [32m+[0m[0m workload_role_arn           = (known after apply)
+[90m
+─────────────────────────────────────────────────────────────────────────────[0m
+
+Saved the plan to: tfplan
+
+To perform exactly these actions, run the following command to apply:
+    terraform apply "tfplan"

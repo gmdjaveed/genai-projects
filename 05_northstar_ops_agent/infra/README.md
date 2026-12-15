@@ -33,6 +33,11 @@ This directory defines modular, idempotent Terraform infrastructure (`hashicorp/
 
 Run all Terraform commands from **`05_northstar_ops_agent/infra/`** using your **non-root `admin`** AWS CLI profile.
 
+> **Two-Phase Handoff with [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md):**
+> * **Phase A (`infra/README.md` Steps 1–5):** Run during **`IMPLEMENTATION_PLAN.md` Step 2** (Pass 1 base cloud stack + KB ingestion sync + local STS profile).
+> * **Pause after Step 5:** Switch back to **`IMPLEMENTATION_PLAN.md` Steps 3–5** to build `app/`, `scripts/seed_dynamodb.py`, `tests/`, and `Dockerfile.agent` / `Dockerfile.ui` and verify them locally.
+> * **Phase B (`infra/README.md` Steps 6–8):** Return here once the app, tests, and Dockerfiles exist and pass locally to push to ECR (Step 6), activate Pass 2 (Step 7), and tear down to `$0` when done (Step 8).
+
 ### Step 1 — Prepare `terraform.tfvars` (Gitignored)
 Copy the template and replace placeholders:
 ```bash
@@ -81,6 +86,10 @@ terraform output
 ```
 
 > **Cost Note:** Once Pass 1 `terraform apply` runs, the **NAT Gateway** (~\$0.045/hr), **ALB** (~\$0.0225/hr), and **WAFv2** (~\$0.011/hr) begin billing even while `ui_desired_count = 0`. Run **Step 8 (`terraform destroy`)** when you finish your testing window.
+>
+> **Common First-Run Notes:**
+> * If `aws_bedrockagent_knowledge_base.handbook` fails on the first run with `Unable to verify the specified embedding model`, wait ~10 seconds for IAM role propagation and re-run `terraform apply -var-file="terraform.tfvars"`.
+> * If `aws_acm_certificate_validation.ui[0]` stays `PENDING_VALIDATION` beyond ~15 minutes, verify your external domain registrar has no stale DNSSEC `DS` records pointing to an old DNS host while Route 53 DNSSEC signing is disabled.
 
 ---
 
@@ -121,7 +130,16 @@ aws bedrock-agent list-ingestion-jobs \
 
 ---
 
-### Step 6 — Build & Push Both Containers to ECR (After Step 3–5 App & Tests Pass Locally)
+### Step 6 — Build & Push Both Containers to ECR (After `IMPLEMENTATION_PLAN.md` Steps 3–5)
+
+> **PAUSE HERE before running Step 6:**  
+> Do **not** run Step 6 or Step 7 until the application code, tests, and Dockerfiles have been created and verified locally. Complete these milestones in [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md) first:
+> 1. **Step 3 — Application Code & Seeding:** Create `app/`, `scripts/seed_dynamodb.py`, `requirements-*.txt`, and `.env`, then verify the app locally in PyCharm.
+> 2. **Step 4 — Automated Tests & Evals:** Create `tests/` and verify offline unit tests, live AWS integration tests, and trajectory evals pass.
+> 3. **Step 5 — Containerization:** Create `Dockerfile.agent` (`linux/arm64`), `Dockerfile.ui` (`linux/amd64`), and `.dockerignore`.
+>
+> Once those files exist and pass locally, return here to build/push both images to ECR (Step 6) and activate Pass 2 (Step 7).
+
 From **`05_northstar_ops_agent/`**:
 ```bash
 cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
@@ -180,4 +198,5 @@ terraform destroy -var-file="terraform.tfvars"
 * [`../documents/acm_route53_alb_https_guide.md`](../documents/acm_route53_alb_https_guide.md) — ACM TLS, Route 53 DNS validation & ALB HTTPS `:443` guide
 * [`../documents/agent_evals_and_runtime_grounding_guide.md`](../documents/agent_evals_and_runtime_grounding_guide.md) — Hybrid trajectory + Nova Pro judge evals & runtime grounding guide
 * [`../documents/agent_max_steps_loop_guardrail_guide.md`](../documents/agent_max_steps_loop_guardrail_guide.md) — `max_steps` loop guardrail & runaway protection guide
+* [`../documents/iam_policies_and_roles_guide.md`](../documents/iam_policies_and_roles_guide.md) — AWS IAM policy types, `:root` trust policy delegation, and `infra/iam.tf` role topology
 * [`../documents/optional_cognito_alb_auth_impact_guide.md`](../documents/optional_cognito_alb_auth_impact_guide.md) — Optional Amazon Cognito + ALB authentication impact analysis

@@ -1,0 +1,22 @@
+# Container 1: Northstar Cloud Strands Agent on Amazon Bedrock AgentCore Runtime V2
+# REQUIRED build architecture: linux/arm64
+#   docker buildx build --platform linux/arm64 -f Dockerfile.agent -t <ECR_URL>:latest --push .
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    APP_MODE=aws \
+    AGENT_HOST=0.0.0.0 \
+    AGENT_PORT=8080
+
+WORKDIR /app
+
+COPY requirements-agent.txt ./
+RUN pip install --no-cache-dir -r requirements-agent.txt
+
+COPY app/ ./app/
+COPY data/ ./data/
+
+EXPOSE 8080
+
+CMD ["opentelemetry-instrument", "python", "-m", "app.agent_server"]

@@ -1,0 +1,21 @@
+# Container 2: Gradio Web UI on Amazon ECS Fargate (X86_64)
+# Build command:
+#   docker buildx build --platform linux/amd64 -f Dockerfile.ui -t <ECR_URL>:latest --push .
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    APP_MODE=aws \
+    APP_HOST=0.0.0.0 \
+    APP_PORT=7860
+
+WORKDIR /app
+
+COPY requirements-ui.txt ./
+RUN pip install --no-cache-dir -r requirements-ui.txt
+
+COPY app/ ./app/
+
+EXPOSE 7860
+
+CMD ["python", "-m", "app.ui"]

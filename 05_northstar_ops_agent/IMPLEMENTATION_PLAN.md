@@ -22,6 +22,8 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 ---
 
 ### Step 2 — Terraform IaC (`infra/`), Pass-1 Cloud Provisioning & Bedrock KB Ingestion Sync
+> **Infra Runbook Mapping:** Follow [`infra/README.md`](infra/README.md) **Steps 1–5** for Pass 1 Terraform provisioning, KB ingestion sync, and local STS workload profile setup. **Pause `infra/README.md` after Step 5** (do not run `infra/README.md` Step 6 yet) and proceed to **Step 3** below to build the app, tests, and Dockerfiles first.
+
 * **Deliverables:**
   * Copy Northstar Cloud handbook Markdown files (`01_pto_and_leave.md` .. `04_it_security_and_equipment.md`) into `data/northstar_handbook/` (so Terraform uploads them to S3 in Pass 1).
   * `infra/README.md`, `infra/versions.tf` (`hashicorp/aws >= 6.64.0` for Managed KB + AgentCore), `variables.tf`, `terraform.tfvars.example` (zero secrets/account IDs), `outputs.tf`.
@@ -70,10 +72,37 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   * `app/tools.py` & `app/agent_service.py`: Strands `@tool` definitions, `MCPClient` + `mcp-proxy-for-aws` SigV4 connection to AgentCore Gateway, `AgentCoreMemorySessionManager` (STM + LTM `RetrievalConfig` for `/preferences/{actorId}/` and `/facts/{actorId}/`, `batch_size=1`), `max_steps` loop guardrail, **server-side cross-employee authorization hook** (blocks prompt-injected cross-employee tool calls & HITL confirmations for non-admin personas), and HITL `confirm_action()` handler.
   * `app/agent_server.py`: `BedrockAgentCoreApp` server (`:8080`, `POST /invocations`, `GET /ping`).
   * `app/client.py` & `app/ui.py`: Unified Local/AWS client + Gradio UI with persona-aware multi-user login (`APP_DEMO_USERS`), Employee Selector (locked per employee, unlocked for `admin`), Chat, HITL Approve/Reject Card, Live **Agent Execution Trace**, and collapsible **Live DynamoDB State Inspector**.
-* **Verification Checkpoint (Local PyCharm Mode):**
+* **Cygwin / Bash Commands to Execute (Local PyCharm / CLI Mode):**
+  ```bash
+  cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
+
+  # 1. Verify local STS workload role assumption (from infra/README.md Step 5)
+  aws sts get-caller-identity --profile northstar-05-workload
+
+  # 2. Install Agent, UI & Dev dependencies into shared ../.venv
+  ../.venv/Scripts/python.exe -m pip install \
+    -r requirements-agent.txt -r requirements-ui.txt -r requirements-dev.txt
+
+  # 3. Create gitignored .env from template and populate values from `cd infra && terraform output`
+  cp .env.example .env
+
+  # 4. Seed the 4 Northstar Cloud employee personas (E-101..E-104) idempotently into DynamoDB
+  unset AWS_PROFILE
+  ../.venv/Scripts/python.exe scripts/seed_dynamodb.py
+
+  # 5. Terminal 1 — Launch BedrockAgentCoreApp server (:8080)
+  unset AWS_PROFILE
+  ../.venv/Scripts/python.exe -m app.agent_server
+
+  # 6. Terminal 2 — Health-check agent (:8080) & launch Gradio UI (:7860)
+  curl -s http://127.0.0.1:8080/ping
+  unset AWS_PROFILE
+  ../.venv/Scripts/python.exe -m app.ui
+  ```
+* **Verification Checkpoint (Local PyCharm Mode — open `http://127.0.0.1:7860`):**
   1. Ensure your `genai-local-dev-group` IAM policy permits `sts:AssumeRole` on `arn:aws:iam::<AWS_ACCOUNT_ID>:role/northstar-ops-05-workload-role`, add `[profile northstar-05-workload]` (`source_profile = genai-dev`, `role_arn = <WORKLOAD_ROLE_ARN>`) to `~/.aws/config`, and verify with `aws sts get-caller-identity --profile northstar-05-workload`.
-  2. Install packages into shared `../.venv`, configure gitignored `.env` (`BEDROCK_KB_ID`, `AGENTCORE_MEMORY_ID`, `AGENTCORE_GATEWAY_URL`, etc.), and run `seed_dynamodb.py`.
-  3. Launch `app/agent_server.py` (`:8080`) and `app/ui.py` (`:7860`) in PyCharm / Cygwin (`unset AWS_PROFILE`):
+  2. Confirm `seed_dynamodb.py` populates `employees` (`E-101`..`E-104`) and is visible in the **Live DynamoDB State Inspector**.
+  3. Run end-to-end checks in the Gradio UI:
      * Verify policy Q&A retrieves grounded chunks with S3 citations from the **`05_*` Managed Bedrock Knowledge Base**.
      * Verify `get_employee_record` runs through **live AWS AgentCore Gateway (MCP → Lambda → DynamoDB)**.
      * Verify non-compliant expense (e.g., \$88 travel meal without receipt) is blocked deterministically.
@@ -109,12 +138,16 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 ---
 
 ### Step 5 — Containerize (ARM64 + AMD64), Deploy to AWS & Verify Production Edge
+> **Infra Runbook Mapping:** After creating `Dockerfile.agent`, `Dockerfile.ui`, and `.dockerignore` below (and confirming Steps 3–4 pass locally), resume [`infra/README.md`](infra/README.md) at **Steps 6–7** to build/push both images to ECR and activate Pass 2 (`deploy_agent_runtime=true`, `ui_desired_count=1`).
+
 * **Deliverables:**
   * `Dockerfile.agent` (`python:3.13-slim`, `linux/arm64`, launches via `opentelemetry-instrument python -m app.agent_server` on `:8080`).
   * `Dockerfile.ui` (`python:3.13-slim`, `linux/amd64`, launches `python -m app.ui` on `0.0.0.0:7860`).
   * `.dockerignore`.
 * **Build, Push & Deploy Sequence (Cygwin / Bash — `admin` profile):**
   ```bash
+  cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
+
   # 1. Authenticate Docker to ECR
   aws ecr get-login-password --region us-east-1 --profile admin \
     | docker login --username AWS --password-stdin <AWS_ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
@@ -132,6 +165,9 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   export AWS_PROFILE=admin
   terraform apply -var-file="terraform.tfvars" \
     -var="deploy_agent_runtime=true" -var="ui_desired_count=1"
+
+  # 5. Print live HTTPS URL
+  terraform output app_url
   ```
 * **Production End-to-End Verification Checklist:**
   1. Open **`https://ops-agent.<YOUR_DOMAIN>`** from any browser → confirm valid **ACM HTTPS padlock** and **Gradio Multi-User Login Gate**.
@@ -146,6 +182,8 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 ---
 
 ### Step 6 — Zero-Cost Teardown (`terraform destroy`)
+> **Infra Runbook Mapping:** Corresponds to [`infra/README.md`](infra/README.md) **Step 8**.
+
 * **Action (Cygwin / Bash — `admin` profile):**
   ```bash
   cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent/infra
