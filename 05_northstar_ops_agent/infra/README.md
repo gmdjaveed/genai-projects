@@ -89,6 +89,7 @@ This directory defines modular, idempotent Terraform infrastructure (`hashicorp/
 * [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md) — **Linear 6-step end-to-end execution runbook** (Pass 1 → Local → Tests/Evals → ECR/Pass 2 → Teardown)
 * [`../DESIGN.md`](../DESIGN.md) — Complete HLD/LLD, DynamoDB ER diagram, IAM segregation model, and cost table
 * [`../documents/end_to_end_traceability_and_observability_guide.md`](../documents/end_to_end_traceability_and_observability_guide.md) — End-to-end request traceability (Route 53 → WAF → ALB → ECS → AgentCore OTel/X-Ray → MCP → DynamoDB) & Transaction Search enable/disable checklist
+* [`../documents/gradio_spa_sse_and_scaling_guide.md`](../documents/gradio_spa_sse_and_scaling_guide.md) — Gradio SPA vs. JSP, per-request SSE streaming, ALB `lb_cookie` stickiness, and scaling to millions of users
 * [`../documents/iam_policies_and_roles_guide.md`](../documents/iam_policies_and_roles_guide.md) — AWS IAM policy types, `:root` trust policy delegation, and `infra/iam.tf` role topology
 * [`../documents/mcp_and_agentcore_gateway_guide.md`](../documents/mcp_and_agentcore_gateway_guide.md) — MCP & AgentCore Gateway (`MCP → Lambda → DynamoDB`) guide
 * [`../documents/agentcore_memory_stm_ltm_guide.md`](../documents/agentcore_memory_stm_ltm_guide.md) — AgentCore Memory (`STM + USER_PREFERENCE + SEMANTIC LTM`) guide
