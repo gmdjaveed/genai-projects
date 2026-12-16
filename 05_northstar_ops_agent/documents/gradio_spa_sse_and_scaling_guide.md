@@ -57,17 +57,24 @@ sequenceDiagram
 
 ## 3. Per-Request SSE Lifecycle & Why Sticky Sessions Matter Under Auto Scaling
 
+### How SSE (Server-Sent Events) Works Under the Hood
+A common misconception is that the server opens a new connection back to the browser's IP to push the answer. In reality, **the server can never initiate an inbound connection to a browser** (which sits behind a home/corporate NAT router and firewall). Instead, **the browser initiates both HTTP connections**:
+
+1. **Connection 1 (`POST /gradio_api/queue/join`):** Browser submits the prompt + `session_hash`, receives `200 OK {"event_id": "..."}`, and Connection 1 closes.
+2. **Connection 2 (`GET /gradio_api/queue/data?session_hash=...` — `Content-Type: text/event-stream`):** Browser immediately opens Connection 2 and **keeps it open listening** (like staying on the phone line while your order is prepared).
+3. **Server pushes events down that same open socket:** `data: {"msg": "process_starts"}` (UI spinner) → `data: {"msg": "process_completed", ...}` (final LLM reply + trace JSON).
+4. **Immediate close:** As soon as `process_completed` is delivered (~3–6s), Connection 2 closes—so an idle user reading the screen holds **0 open SSE connections**.
+
+> **Edge Packet Order Note:** On every HTTPS call, the exact order at the AWS edge is **`Route 53 (DNS → ALB IP)` → `ALB + ACM (TLS 1.3 decrypt on :443)` → `AWS WAFv2 (inspect decrypted HTTP)` → `ALB (sticky route to ECS :7860)`**. TLS termination must happen before WAFv2 because WAF cannot inspect encrypted bytes.
+
 When ECS Fargate scales out (e.g., `1 → 3` running UI tasks):
 
-1. **No Permanent Idle Connections:**
-   - When a user sits on the page reading responses, **0 SSE connections** are open.
-   - When the user clicks **Send**, Gradio opens `GET /gradio_api/queue/data` for only the **~3–6 seconds** it takes the agent to respond, streams status + final JSON, and immediately **closes** the connection.
-2. **Why `lb_cookie` Stickiness Is Configured in [`infra/network_alb.tf`](../infra/network_alb.tf):**
-   - `POST /gradio_api/queue/join` places the user's request into Python memory on **Task A**, and milliseconds later `GET /gradio_api/queue/data` asks for that `event_id`'s result.
-   - Without ALB `lb_cookie` stickiness, round-robin routing could send `/queue/data` to **Task B** (which doesn't have Task A's in-memory `event_id` or `gr.State`), breaking the chat turn.
-3. **Why Response Headers Behave Differently on SSE:**
+1. **Why `lb_cookie` Stickiness Is Configured in [`infra/network_alb.tf`](../infra/network_alb.tf):**
+   - Connection 1 (`POST /gradio_api/queue/join`) places the user's request into Python memory on **Task A**, and milliseconds later Connection 2 (`GET /gradio_api/queue/data`) asks for that `event_id`'s result.
+   - Without ALB `lb_cookie` stickiness, round-robin routing could send Connection 2 to **Task B** (which doesn't have Task A's in-memory `event_id` or `gr.State`), breaking the chat turn.
+2. **Why Response Headers Behave Differently on SSE:**
    - On a standard REST API `POST`, HTTP response headers are written when the handler finishes.
-   - On Gradio's `/gradio_api/queue/data` SSE stream, HTTP response headers flush **immediately when the stream opens** (before the LLM finishes). That is why returning `trace_id` / `xray_trace_id` inside the **`AgentResponse` JSON payload** (rendered in the Live Agent Execution Trace panel) is essential alongside any HTTP `X-Trace-Id` response headers.
+   - On Gradio's `/gradio_api/queue/data` SSE stream, HTTP response headers flush **immediately when Connection 2 opens** (before the LLM finishes). That is why returning `trace_id` / `xray_trace_id` inside the **`AgentResponse` JSON payload** (rendered in the Live Agent Execution Trace panel) is essential alongside any HTTP `X-Trace-Id` response headers.
 
 ---
 
