@@ -168,6 +168,10 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
   ```bash
   cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
 
+  # 0. Confirm Docker Desktop & buildx are ready, and print ECR repository URLs
+  docker info >/dev/null && docker buildx version
+  (cd infra && terraform output agent_ecr_repository_url && terraform output ui_ecr_repository_url)
+
   # 1. Authenticate Docker to ECR
   aws ecr get-login-password --region us-east-1 --profile admin \
     | docker login --username AWS --password-stdin <AWS_ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com

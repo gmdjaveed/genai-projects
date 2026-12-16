@@ -144,8 +144,9 @@ From **`05_northstar_ops_agent/`** *(ensure **Docker Desktop** is running first;
 ```bash
 cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
 
-# 0. Verify Docker daemon & buildx are ready
+# 0. Verify Docker daemon & buildx are ready, and print ECR repository URLs
 docker info >/dev/null && docker buildx version
+(cd infra && terraform output agent_ecr_repository_url && terraform output ui_ecr_repository_url)
 
 # 1. Authenticate Docker to Amazon ECR
 aws ecr get-login-password --region us-east-1 --profile admin \
