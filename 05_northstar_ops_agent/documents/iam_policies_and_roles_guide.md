@@ -209,9 +209,60 @@ flowchart LR
 | **1** | `aws_iam_role.kb_service` | `bedrock.amazonaws.com` (scoped by `SourceAccount` + KB `SourceArn`) | Inline (`aws_iam_role_policy.kb_service`) | Read handbook S3 prefix + invoke `amazon.titan-embed-text-v2:0` |
 | **2** | `aws_iam_role.runtime` | `bedrock-agentcore.amazonaws.com` (scoped by `SourceAccount` + `SourceArn`) | Inline (`aws_iam_role_policy.runtime`) | Invoke Nova Lite, KB `Retrieve`, Gateway, Memory, 5 DynamoDB tables, ECR pull, CloudWatch Logs/Metrics, X-Ray |
 | **3** | `aws_iam_role.gateway` | `bedrock-agentcore.amazonaws.com` (scoped by `SourceAccount` + `SourceArn`) | Inline (`aws_iam_role_policy.gateway`) | `lambda:InvokeFunction` on `get_employee_record` only |
-| **4** | `aws_iam_role.lambda` | `lambda.amazonaws.com` | Inline (`aws_iam_role_policy.lambda`) | `dynamodb:GetItem` on `employees` table only + own log group |
-| **5** | `aws_iam_role.ui_task` | `ecs-tasks.amazonaws.com` | Inline (`aws_iam_role_policy.ui_task`) | `InvokeAgentRuntime` + read-only (`GetItem`/`Query`/`Scan`) on 5 DynamoDB tables for DB Inspector |
+| **4** | `aws_iam_role.lambda` | `lambda.amazonaws.com` | Inline (`aws_iam_role_policy.lambda`) | `dynamodb:GetItem` on `employees` table only + own log group + X-Ray Active Tracing |
+| **5** | `aws_iam_role.ui_task` | `ecs-tasks.amazonaws.com` | Inline (`aws_iam_role_policy.ui_task`) | `InvokeAgentRuntime` (+ `InvokeAgentRuntimeForUser`) + read-only DynamoDB Inspector + X-Ray OTel export |
 | **6** | `aws_iam_role.ecs_execution` | `ecs-tasks.amazonaws.com` | AWS Managed (`AmazonECSTaskExecutionRolePolicy`) | ECS agent pulling UI container image from ECR and shipping `awslogs` |
-| **7** | `aws_iam_role.workload` | `var.workload_assume_role_principals` or `arn:aws:iam::<account>:root` fallback | Inline (`aws_iam_role_policy.workload`) | Local PyCharm / `pytest -m integration` access: Nova Lite + Nova Pro Judge, KB, Gateway, Memory, Runtime Invoke, 5 DynamoDB tables |
+| **7** | `aws_iam_role.workload` | `var.workload_assume_role_principals` or `arn:aws:iam::<account>:root` fallback | Inline (`aws_iam_role_policy.workload`) | Local PyCharm / `pytest -m integration` access: Nova Lite + Nova Pro Judge, KB, Gateway, Memory, Runtime Invoke (+ForUser), 5 DynamoDB tables |
 
 > **Confused Deputy Protection:** Roles 1, 2, and 3 include `Condition` blocks (`aws:SourceAccount` and `aws:SourceArn`) in their trust policies so AWS services can only assume those roles on behalf of resources belonging to your specific account and region.
+
+---
+
+## 6. AWS Service-to-Service Authorization Patterns & STS Token Lifecycle
+
+Not every AWS service-to-service call uses `sts:AssumeRole`. Depending on how the two services interact, AWS uses **one of three authorization patterns**:
+
+| Pattern | Caller Uses STS `AssumeRole`? | Where Permission Lives | Real-World Examples |
+| :--- | :---: | :--- | :--- |
+| **1. Push / Event-Driven (No Caller Role)** | **No** *(AWS Service Principal)* | **Target's Resource-Based Policy** (e.g., `aws_lambda_permission` with `SourceAccount` + `SourceArn`) | `S3 → Lambda`, `SNS → Lambda`, `API Gateway → Lambda`, `EventBridge Rule → Lambda` |
+| **2. IAM Service / Execution Role** *(used in `05_*`)* | **Yes** *(temp `ASIA...` STS creds)* | **Caller Role's Identity-Based Policy** (+ Role's Trust Policy) | `AgentCore Gateway → Lambda`, `ECS UI → AgentCore`, `Bedrock KB → S3`, `Step Functions → Lambda` |
+| **3. Event-Source Polling (Pull)** | **Target uses its own Role** | **Target Role's Identity-Based Policy** | `SQS → Lambda`, `Kinesis → Lambda`, `DynamoDB Streams → Lambda` |
+
+### How AWS STS Issues & Delivers Temporary Credentials (`ASIA...`)
+**AWS STS (Security Token Service)** is the single token issuer behind **every** IAM Role in AWS. It mints short-lived credentials (`AccessKeyId` starting with `ASIA...`, `SecretAccessKey`, `SessionToken`) and rotates them automatically. Services differ only in **how they hand those credentials to your code**:
+* **AWS Lambda:** Assumes the Execution Role before invoking `handler.py` and injects `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` directly into the container's environment variables.
+* **ECS Fargate:** Assumes the Task Role and serves rotating STS credentials via the task's private local metadata endpoint (`169.254.170.2` / `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`).
+* **EC2:** Serves rotating STS credentials via IMDSv2 (`169.254.169.254`).
+* **Bedrock AgentCore / Bedrock KB:** The managed AWS service plane assumes your service/runtime role and signs downstream SDK calls automatically.
+
+*(The only two cases that do **not** use STS are static IAM User keys `AKIA...` and direct service-principal pushes like `S3 → Lambda`.)*
+
+### When Is Each Policy Checked? — Two-Hop Example (`AgentCore Gateway → Lambda → DynamoDB`)
+
+A key rule of AWS IAM: **STS checks the Trust Policy when minting a token**, whereas **the receiving AWS API checks the Identity-Based Policy at the front door *before* executing the request**.
+
+```mermaid
+sequenceDiagram
+    participant GW as AgentCore Gateway
+    participant STS as AWS STS
+    participant LAPI as AWS Lambda API + IAM
+    participant Lfn as Lambda (handler.py)
+    participant DAPI as DynamoDB API + IAM
+
+    Note over GW,LAPI: HOP 1 — Gateway invokes Lambda (gateway-role has ZERO DynamoDB permissions)
+    GW->>STS: 1. sts:AssumeRole(northstar-ops-05-gateway-role)
+    Note over STS: Checks gateway-role TRUST POLICY (SourceAccount + SourceArn)
+    STS-->>GW: Temp Creds #1 (ASIA_GW)
+    GW->>LAPI: 2. SigV4-signed lambda:InvokeFunction (using ASIA_GW)
+    Note over LAPI: IAM CHECK #1 (BEFORE Lambda starts): Does gateway-role IDENTITY POLICY allow InvokeFunction on get_employee_record?
+    LAPI->>Lfn: 3. Allowed -> Launch handler.py
+
+    Note over Lfn,DAPI: HOP 2 — Lambda reads DynamoDB (lambda-role has GetItem on employees ONLY)
+    Lfn->>STS: 4. Lambda service assumes northstar-ops-05-lambda-role (checks TRUST POLICY)
+    STS-->>Lfn: Temp Creds #2 (ASIA_LMD injected into Lambda env vars)
+    Lfn->>DAPI: 5. SigV4-signed dynamodb:GetItem (using ASIA_LMD)
+    Note over DAPI: IAM CHECK #2 (BEFORE reading row): Does lambda-role IDENTITY POLICY allow GetItem on employees?
+    DAPI-->>Lfn: 6. Allowed -> Returns employee record
+```
+
+> **Contrast with `S3 → Lambda` (Pattern 1):** An S3 bucket has no IAM role, so S3 skips Step 1 (`sts:AssumeRole`) and calls the Lambda API directly as `s3.amazonaws.com`. Lambda checks its own resource-based policy (`aws_lambda_permission`) at Step 3, and **then** Lambda performs Hop 2 (assuming its own Execution Role via STS to call DynamoDB or CloudWatch Logs).
