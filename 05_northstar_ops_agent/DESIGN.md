@@ -474,10 +474,10 @@ sequenceDiagram
 
 ### 6.1 OpenTelemetry + CloudWatch GenAI Observability
 1. **In-App Live Trace (Gradio UI):** Every tool call (Bedrock KB `retrieve`, MCP Gateway Lambda call, compliance validation, HITL checkpoint) and latency figure is captured in a lightweight structured trace list (`TraceStep`) and displayed live next to the chat window.
-2. **Production Distributed Telemetry (OpenTelemetry / ADOT):**
-   * `Dockerfile.agent` installs `aws-opentelemetry-distro>=0.22.0` and starts `app/agent_server.py` via `opentelemetry-instrument python -m app.agent_server`.
-   * Strands Agents automatically emits standard OTel GenAI semantic convention spans (`gen_ai.chat`, `gen_ai.tool`, token usage, latency).
-   * In AWS AgentCore Runtime, spans export automatically to **CloudWatch GenAI Observability** + **AWS X-Ray** (vendor-neutral; portable to Datadog/Grafana/Langfuse via `OTEL_EXPORTER_OTLP_ENDPOINT`).
+2. **Production Distributed Telemetry (OpenTelemetry / ADOT in Both Containers):**
+   * **Both** `Dockerfile.ui` and `Dockerfile.agent` install `aws-opentelemetry-distro>=0.22.0` and launch via `opentelemetry-instrument` (`python -m app.ui` and `python -m app.agent_server`).
+   * **End-to-End Trace Propagation:** ALB mints `X-Amzn-Trace-Id` → ECS UI ADOT adopts that `trace_id`, echoes W3C `Server-Timing: traceparent;desc="00-<trace_id>-<span_id>-01"` to the browser, exports UI spans directly to X-Ray via OTLP/SigV4, and passes `traceParent` + `traceId` + `runtimeUserId` into `bedrock-agentcore:InvokeAgentRuntime` so AgentCore Runtime, Bedrock, KB, Memory, Active X-Ray Lambda, and DynamoDB `audit_log` all share **one unbroken `trace_id`**.
+   * Strands Agents automatically emits standard OTel GenAI semantic convention spans (`gen_ai.chat`, `gen_ai.tool`, token usage, latency) into **CloudWatch GenAI Observability** + **AWS X-Ray** (vendor-neutral; portable to Datadog/Grafana/Langfuse via `OTEL_EXPORTER_OTLP_ENDPOINT`).
 
 ### 6.2 Three-Layer Testing & Golden Trajectory Evaluation (`tests/`)
 1. **Offline Unit Tests (`pytest -m "not integration"`):** Fast (< 2s, \$0) tests using `moto` DynamoDB and mocked models verifying all deterministic rules, KB retrieval parsing + local fallback, HITL zero-write-before-approval, Approve atomicity, Reject no-op, duplicate-approval protection, and `max_steps`.

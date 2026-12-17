@@ -1,7 +1,7 @@
 # End-to-End Request Traceability & GenAI Observability — Reference & Walkthrough Guide
 
 > **Project Context:** `05_northstar_ops_agent` (Northstar Cloud HR & Expense Operations Agent on Amazon Bedrock AgentCore + Strands Agents + DynamoDB + ECS Fargate)  
-> **Purpose:** Step-by-step runbook to **enable CloudWatch GenAI Observability (Transaction Search)**, trace a single user request from **Route 53 DNS all the way through WAFv2, ALB, ECS Fargate, AgentCore Runtime (ADOT OpenTelemetry), Bedrock KB/Nova Lite, AgentCore Memory, MCP Gateway → Lambda, and DynamoDB back to the browser**, explain every hop clearly, and **disable Transaction Search + tear down to `$0`** when done.  
+> **Purpose:** Step-by-step runbook to **enable CloudWatch GenAI Observability (Transaction Search)**, trace a single user request under **ONE unbroken `trace_id`** from **Route 53 DNS through ACM TLS 1.3, WAFv2, ALB, ECS Fargate UI (ADOT OpenTelemetry), AgentCore Runtime (ADOT OpenTelemetry), Bedrock KB/Nova Lite, AgentCore Memory, MCP Gateway → Lambda (Active X-Ray), and DynamoDB back to the browser (`Server-Timing` header)**, explain every hop clearly, and **disable Transaction Search + tear down to `$0`** when done.  
 > **Companion Docs:** See [`../DESIGN.md`](../DESIGN.md), [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md), and [`../infra/README.md`](../infra/README.md).
 
 ---
@@ -9,7 +9,7 @@
 ## 1. End-to-End Observability Checklist (Enable → Trace → Disable & Teardown)
 
 ### Step A — Enable GenAI Observability (One-Time Account Toggle)
-Container 1 (`Dockerfile.agent`) already launches with `opentelemetry-instrument python -m app.agent_server` and ships OTel logs (`otel-rt-logs`). To unlock visual spans in **CloudWatch GenAI Observability** and **X-Ray Traces**, enable **Transaction Search** once in `us-east-1`:
+Both **Container 2 (`Dockerfile.ui`)** and **Container 1 (`Dockerfile.agent`)** launch under **ADOT (`aws-opentelemetry-distro` / `opentelemetry-instrument`)**—ECS UI exports spans directly to X-Ray over OTLP/SigV4 while AgentCore Runtime ships GenAI spans and OTel logs (`otel-rt-logs`). To unlock visual spans in **CloudWatch GenAI Observability** and **X-Ray Traces**, enable **Transaction Search** once in `us-east-1`:
 
 1. Open **AWS Console → CloudWatch** (confirm region is **`us-east-1`**).
 2. In the left menu, open **Application Signals (APM) → Transaction search** *(or **GenAI Observability → Bedrock AgentCore**, which shows the same banner)*.
@@ -60,12 +60,12 @@ flowchart TD
         WAF --> ALB["Application Load Balancer\n(lb_cookie sticky sessions -> :7860)"]
     end
 
-    subgraph WebTier["2. Private VPC Web Tier (ECS Fargate)"]
-        ALB --> ECS["ECS Fargate Task (Container 2)\nDockerfile.ui (Gradio + Login Gate)\n(Private Subnet, no public IP)"]
+    subgraph WebTier["2. Private VPC Web Tier (ECS Fargate + ADOT OTel)"]
+        ALB -- "X-Amzn-Trace-Id" --> ECS["ECS Fargate Task (Container 2)\nDockerfile.ui (Gradio + Login Gate)\nopentelemetry-instrument (ADOT) + Server-Timing\n(Private Subnet, no public IP)"]
     end
 
-    subgraph AgentTier["3. Serverless Agent Tier (AgentCore Runtime V2)"]
-        ECS -- "bedrock-agentcore:\nInvokeAgentRuntime\n(runtimeSessionId)" --> RT["Firecracker microVM (Container 1)\nDockerfile.agent (linux/arm64)\nStrands + opentelemetry-instrument"]
+    subgraph AgentTier["3. Serverless Agent Tier (AgentCore Runtime V2 + ADOT OTel)"]
+        ECS -- "bedrock-agentcore:\nInvokeAgentRuntime\n(runtimeSessionId, runtimeUserId,\ntraceParent, traceId)" --> RT["Firecracker microVM (Container 1)\nDockerfile.agent (linux/arm64)\nStrands + opentelemetry-instrument (ADOT)"]
     end
 
     subgraph Backends["4. Grounded Data, Tools & State"]
@@ -80,15 +80,16 @@ flowchart TD
     subgraph Obs["Where You Observe Each Hop in AWS Console"]
         O_WAF["WAFv2 -> Sampled Requests"]
         O_ALB["EC2 -> Load Balancers -> Monitoring"]
-        O_ECS["CloudWatch Logs: /ecs/northstar-ops-05-ui\n+ ECS Auto Scaling Alarms"]
+        O_ECS["CloudWatch Logs: /ecs/northstar-ops-05-ui (trace_id)\n+ X-Ray Spans (OTLP/SigV4) + ECS Auto Scaling Alarms"]
         O_OTEL["CloudWatch GenAI Observability\n+ X-Ray Traces & Service Map\n+ /aws/bedrock-agentcore/runtimes/..."]
-        O_Lfn["CloudWatch Logs:\n/aws/lambda/northstar-ops-05-get-employee-record"]
-        O_DDB["DynamoDB audit_log + Gradio Live Trace"]
+        O_Lfn["CloudWatch Logs:\n/aws/lambda/northstar-ops-05-get-employee-record\n+ Active X-Ray"]
+        O_DDB["DynamoDB audit_log (trace_id) + Gradio Live Trace"]
     end
 
     WAF -.-> O_WAF
     ALB -.-> O_ALB
     ECS -.-> O_ECS
+    ECS -.-> O_OTEL
     RT -.-> O_OTEL
     GW -.-> O_Lfn
     DDB -.-> O_DDB
@@ -101,33 +102,37 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     actor Browser as User Browser
-    participant Edge as Route 53 + ACM + WAFv2 + ALB
-    participant UI as ECS Fargate UI (/ecs/northstar-ops-05-ui)
+    participant Edge as Route 53 + ALB SG + ACM + WAFv2 + ALB
+    participant UI as ECS Fargate UI (ADOT OTel)
     participant Agent as AgentCore Runtime V2 (ADOT OTel)
     participant OTel as CloudWatch GenAI Obs. + X-Ray
-    participant Tools as Bedrock KB + Nova Lite + Memory + MCP Lambda + DDB
+    participant Tools as Bedrock KB + Nova Lite + Memory + MCP Lambda (Active X-Ray) + DDB
 
     Browser->>Edge: 1. DNS lookup ops-agent.<DOMAIN> -> TLS 1.3 HTTPS :443
-    Note over Edge: WAFv2 inspects headers/body & IP rate limit (logged in WAF Sampled Requests)
-    Edge->>UI: 2. Forward plain HTTP :7860 inside Private VPC (ALB Monitoring metrics)
-    Note over UI: Authenticates persona (APP_DEMO_USERS) & attaches runtimeSessionId
-    UI->>Agent: 3. bedrock-agentcore:InvokeAgentRuntime(runtimeSessionId, employee_id, prompt)
+    Note over Edge: ACM decrypts TLS 1.3 -> WAFv2 inspects HTTP (IP rate + OWASP + Bad Inputs)<br/>ALB mints ONE trace_id in X-Amzn-Trace-Id (1-<8>-<24>)
+    Edge->>UI: 2. Forward plain HTTP :7860 + X-Amzn-Trace-Id inside Private VPC
+    activate UI
+    Note over UI: UI ADOT adopts SAME trace_id & opens UI Span (span_id=AAAA)<br/>Authenticates persona (APP_DEMO_USERS) & attaches runtimeSessionId
+    UI-->>OTel: Export UI span (OTLP/SigV4 -> X-Ray) + log trace_id in /ecs/northstar-ops-05-ui
+    UI->>Agent: 3. InvokeAgentRuntime(runtimeSessionId, runtimeUserId, traceParent, traceId)
 
     activate Agent
-    Agent-->>OTel: Start Root Trace & OpenTelemetry Span (session_id, agent_name)
+    Note over Agent: AgentCore ADOT reads traceParent -> inherits SAME trace_id!<br/>Opens Child Span (span_id=BBBB, parent=AAAA)
     Agent->>Tools: 4a. AgentCore Memory load (STM + LTM /preferences/ & /facts/)
     Agent->>Tools: 4b. Bedrock Converse (Nova Lite) -> toolUse: search_handbook_policy
     Agent->>Tools: 4c. Managed Bedrock KB retrieve() -> handbook chunks + S3 citations
-    Agent->>Tools: 4d. MCP Gateway (SigV4) -> Lambda get_employee_record -> DynamoDB GetItem
-    Note over Tools: Lambda logs to /aws/lambda/northstar-ops-05-get-employee-record
-    Agent->>Tools: 4e. Pure-Python compliance check + HITL PendingAction (or TransactWriteItems + audit_log)
+    Agent->>Tools: 4d. MCP Gateway (SigV4) -> Lambda get_employee_record (Active X-Ray) -> DynamoDB GetItem
+    Note over Tools: Lambda logs to /aws/lambda/northstar-ops-05-get-employee-record & emits X-Ray child span
+    Agent->>Tools: 4e. Pure-Python compliance check + HITL PendingAction (or TransactWriteItems + audit_log with trace_id)
     Agent->>Tools: 4f. Bedrock Converse final reply + save STM turn (triggers async LTM)
-    Agent-->>OTel: Export child spans (model latency, tokens, tool calls, HTTP/SigV4) to aws/spans + X-Ray
+    Agent-->>OTel: Export GenAI child spans (model latency, tokens, tool calls) to aws/spans + X-Ray + GenAI Obs.
     deactivate Agent
 
-    Agent-->>UI: 5. JSON AgentResponse (reply + Live Trace + metrics + PendingAction)
-    UI-->>Edge: 6. Gradio renders reply, Live Trace & HITL Card (:7860)
-    Edge-->>Browser: 7. Encrypted HTTPS :443 response delivered to client
+    Agent-->>UI: 5. JSON AgentResponse (reply + SAME trace_id & xray_trace_id + Live Trace + PendingAction)
+    Note over UI: FastAPI middleware echoes SAME trace_id in HTTP header:<br/>Server-Timing: traceparent;desc="00-<trace_id>-<span_id>-01"
+    UI-->>Edge: 6. Gradio response + Server-Timing header + Live Trace Panel (:7860)
+    deactivate UI
+    Edge-->>Browser: 7. Encrypted HTTPS :443 response delivered to client (DevTools Timing + UI Live Trace)
 ```
 
 ---
@@ -142,13 +147,13 @@ Use this table during demos or reviews to click straight to each layer and expla
 | **2** | **TLS 1.3 (ACM)** | **Certificate Manager (ACM) → Certificates** | `ops-agent.<YOUR_DOMAIN>` (`Status: Issued`, `In use: Yes`, DNS-validated) | *"ACM terminates free, auto-renewing HTTPS/TLS 1.3 on port 443 at the ALB edge."* |
 | **3** | **Firewall (WAFv2)** | **WAF & Shield → Web ACLs → `northstar-ops-05-alb-waf` → Sampled requests** | Allowed/blocked requests by IP rate limit (100/5m), OWASP Common Rules, Known Bad Inputs | *"Every HTTPS request is inspected by AWS WAFv2 before reaching the ALB to block bots, floods, and OWASP payloads."* |
 | **4** | **Load Balancer (ALB)** | **EC2 → Load Balancers → `northstar-ops-05-alb` → Monitoring & Target Groups** | `RequestCount`, `TargetResponseTime`, `HTTPCode_Target_2XX_Count`, healthy target on `:7860`, `lb_cookie` stickiness | *"The ALB terminates TLS, redirects HTTP 80 → HTTPS 443, and routes sticky Gradio sessions to our private VPC subnet on port 7860."* |
-| **5** | **Web UI (ECS Fargate)** | **ECS → `northstar-ops-05-ui-cluster` → `northstar-ops-05-ui-service`** & **CloudWatch Logs → `/ecs/northstar-ops-05-ui`** | 1 running `X86_64` task in private subnet (no public IP), Target Tracking Auto Scaling (CPU/Mem > 80%), Gradio startup & auth logs | *"The Gradio UI runs in private subnets with zero public IP, enforces persona-aware login (`APP_DEMO_USERS`), and invokes AgentCore Runtime directly over IAM."* |
-| **6** | **AgentCore Runtime & GenAI Observability** | **CloudWatch → GenAI Observability → Bedrock AgentCore → `northstar_ops_05_agent`** | Filter by your **`Session ID`** (`ns-ops-e-102-...`): see full session timeline, Nova Lite token counts, latency, Strands agent turns, and child tool spans | *"Container 1 runs on ARM64 Firecracker microVMs via `opentelemetry-instrument`, streaming full GenAI spans (model calls, tokens, latency, tools) into CloudWatch GenAI Observability."* |
-| **7** | **Distributed Traces (X-Ray)** | **CloudWatch → X-Ray traces → Traces** & **Service Map** | End-to-end trace waterfall + Service Map linking AgentCore Runtime → Bedrock → AgentCore Gateway → DynamoDB | *"X-Ray visualizes the exact latency waterfall and service dependency graph for every invocation."* |
-| **8** | **Agent Runtime Logs** | **CloudWatch Logs → `/aws/bedrock-agentcore/runtimes/northstar_ops_05_agent-...`** | Per-session `runtime-logs-ns-ops-...` stream + `otel-rt-logs` stream | *"Every microVM session writes structured runtime logs and OpenTelemetry diagnostic logs isolated by session ID."* |
+| **5** | **Web UI (ECS Fargate + ADOT)** | **ECS → `northstar-ops-05-ui-cluster` → `northstar-ops-05-ui-service`** & **CloudWatch Logs → `/ecs/northstar-ops-05-ui`** | Running `X86_64` task(s) in private subnet (no public IP), Target Tracking Auto Scaling (CPU/Mem > 80%), `ui_chat_completed trace_id=...` logs, `Server-Timing` header, OTLP/SigV4 spans to X-Ray | *"The Gradio UI runs in private subnets under `opentelemetry-instrument` (ADOT), adopts the ALB `trace_id`, echoes it via `Server-Timing`, and forwards `traceParent` + `traceId` to AgentCore over IAM."* |
+| **6** | **AgentCore Runtime & GenAI Observability** | **CloudWatch → GenAI Observability → Bedrock AgentCore → `northstar_ops_05_agent`** | Filter by your **`Session ID`** (`ns-ops-e-102-...`): see full session timeline, Nova Lite token counts, latency, Strands agent turns, and child tool spans | *"Container 1 runs on ARM64 Firecracker microVMs via `opentelemetry-instrument` (ADOT), inheriting the UI's `trace_id` and streaming full GenAI spans (model calls, tokens, latency, tools) into CloudWatch GenAI Observability."* |
+| **7** | **Distributed Traces (X-Ray)** | **CloudWatch → X-Ray traces → Traces** & **Service Map** | End-to-end trace waterfall + Service Map linking **ECS Fargate UI → AgentCore Runtime → Bedrock → MCP Lambda (Active X-Ray) → DynamoDB** under ONE `trace_id` | *"X-Ray stitches both ADOT-instrumented containers and Active X-Ray Lambda into one unbroken latency waterfall and service dependency graph."* |
+| **8** | **Agent Runtime Logs** | **CloudWatch Logs → `/aws/bedrock-agentcore/runtimes/northstar_ops_05_agent-...`** | Per-session `runtime-logs-ns-ops-...` stream + `otel-rt-logs` stream | *"Every microVM session writes structured runtime logs (auto-stamped with `trace_id` and `span_id`) and OpenTelemetry diagnostic logs isolated by session ID."* |
 | **9** | **AgentCore Memory (STM + LTM)** | **Amazon Bedrock AgentCore → Memory → `northstar_ops_05_memory`** | STM conversation events per `session_id` + extracted LTM records in `/preferences/E-102/` and `/facts/E-102/` | *"Short-term memory persists every turn immediately (`batch_size=1`), while background LTM strategies extract durable preferences and facts across new sessions."* |
-| **10** | **MCP Gateway & Lambda** | **CloudWatch Logs → `/aws/lambda/northstar-ops-05-get-employee-record`** | `Invoked MCP tool=get_employee_record payload_keys=['employee_id']` | *"Employee lookups traverse AgentCore Gateway over SigV4-authenticated MCP into a dedicated read-only Python Lambda."* |
-| **11** | **Operational DB & Audit Trail** | **DynamoDB → Tables → `northstar-ops-05-*`** (or Gradio **Live DynamoDB State Inspector**) | `pending_actions` (`PENDING` → `APPROVED`/`REJECTED`), `pto_requests`/`expense_claims`, updated `employees` balance, and immutable `audit_log` keyed by `session_id` & `action_id` | *"Write tools never mutate business tables until human approval, then commit atomically via `TransactWriteItems` with an immutable audit record tied to the exact session ID."* |
+| **10** | **MCP Gateway & Lambda** | **CloudWatch Logs → `/aws/lambda/northstar-ops-05-get-employee-record`** | `Invoked MCP tool=get_employee_record payload_keys=['employee_id']` + Active X-Ray child span | *"Employee lookups traverse AgentCore Gateway over SigV4-authenticated MCP into a dedicated read-only Python Lambda with Active X-Ray tracing."* |
+| **11** | **Operational DB & Audit Trail** | **DynamoDB → Tables → `northstar-ops-05-*`** (or Gradio **Live DynamoDB State Inspector**) | `pending_actions` (`PENDING` → `APPROVED`/`REJECTED`), `pto_requests`/`expense_claims`, updated `employees` balance, and immutable `audit_log` keyed by `session_id`, `action_id`, and `trace_id` | *"Write tools never mutate business tables until human approval, then commit atomically via `TransactWriteItems` with an immutable audit record tied to the exact `session_id` and `trace_id`."* |
 
 ---
 
@@ -159,16 +164,17 @@ Think of the IDs tracked across `05_northstar_ops_agent` as a **zoom hierarchy**
 ```text
 actor_id (E-102 — Marcus across ALL sessions forever)
  └── session_id / runtimeSessionId (ns-ops-e-102-f86a85f1... — ONE conversation / Firecracker microVM)
-      ├── Turn 1: AgentCore requestId (1321db45-...) + OTel/X-Ray Trace ID #1 (1-675f1a2b-3c4d5e6f...)
-      │    └── Root Span (Span ID: AAAA, Parent: none)  POST /invocations [Total: 4,200 ms]
-      │         ├── Child Span (Span ID: BBBB, Parent: AAAA)  AgentCore Memory Load (STM + LTM)  [210 ms]
-      │         ├── Child Span (Span ID: CCCC, Parent: AAAA)  Bedrock Converse — Nova Lite Turn 1 [1,350 ms]
-      │         ├── Child Span (Span ID: DDDD, Parent: AAAA)  Tool: search_handbook_policy        [320 ms]
-      │         │    └── Grandchild Span (Span ID: EEEE, Parent: DDDD)  bedrock-agent-runtime:Retrieve
-      │         ├── Child Span (Span ID: FFFF, Parent: AAAA)  Tool: get_employee_record           [410 ms]
-      │         │    └── Grandchild Span (Span ID: GGGG, Parent: FFFF)  MCP Gateway -> Lambda -> DDB
-      │         └── Child Span (Span ID: HHHH, Parent: AAAA)  Tool: submit_pto_request -> stages ACT-9f2c1b4a
-      │              └── Memory STM event_id (0000001797353088045#bf2ca7cf)
+      ├── Turn 1: ALB X-Amzn-Trace-Id -> ONE OTel/X-Ray Trace ID #1 (1-675f1a2b-3c4d5e6f...) + AgentCore requestId (1321db45-...)
+      │    └── Root Span (Span ID: 0000, Parent: ALB)  ECS Fargate UI (ADOT) -> echoes Server-Timing [Total: 4,260 ms]
+      │         └── Child Span (Span ID: AAAA, Parent: 0000)  AgentCore POST /invocations (ADOT) [4,200 ms]
+      │              ├── Grandchild Span (Span ID: BBBB, Parent: AAAA)  AgentCore Memory Load (STM + LTM)  [210 ms]
+      │              ├── Grandchild Span (Span ID: CCCC, Parent: AAAA)  Bedrock Converse — Nova Lite Turn 1 [1,350 ms]
+      │              ├── Grandchild Span (Span ID: DDDD, Parent: AAAA)  Tool: search_handbook_policy        [320 ms]
+      │              │    └── Span (Span ID: EEEE, Parent: DDDD)  bedrock-agent-runtime:Retrieve
+      │              ├── Grandchild Span (Span ID: FFFF, Parent: AAAA)  Tool: get_employee_record           [410 ms]
+      │              │    └── Span (Span ID: GGGG, Parent: FFFF)  MCP Gateway -> Lambda (Active X-Ray) -> DDB
+      │              └── Grandchild Span (Span ID: HHHH, Parent: AAAA)  Tool: submit_pto_request -> stages ACT-9f2c1b4a
+      │                   └── Memory STM event_id (0000001797353088045#bf2ca7cf)
       └── Turn 2: User clicks "Approve & Commit" -> requestId + OTel/X-Ray Trace ID #2
            └── DynamoDB TransactWriteItems -> commits PTO-4a1e8c20 + immutable audit_id (AUD-2f8a6c11)
 ```
@@ -184,7 +190,7 @@ actor_id (E-102 — Marcus across ALL sessions forever)
 | **`actor_id` / `employee_id`** | `E-102` | Gradio Login (`APP_DEMO_USERS`) | **User (forever)** | Isolates AgentCore **LTM** (`/preferences/E-102/`, `/facts/E-102/`), server-side BOLA checks, and DynamoDB rows. |
 | **`session_id` / `runtimeSessionId`** | `ns-ops-e-102-<32-hex>` (45 chars, ≥33 req.) | Gradio UI (`app/client.py`) | **Conversation** | Pins 1 dedicated AgentCore microVM, groups **STM** turns, names the log stream (`runtime-logs-ns-ops-...`), groups **GenAI Observability → Sessions**, and links `pending_actions` / `audit_log`. |
 | **`requestId`** | UUID (`1321db45-...`) | `BedrockAgentCoreApp` / AWS | **Single `/invocations` call** | Identifies one HTTP/API round-trip in `/aws/bedrock-agentcore/runtimes/...` logs. |
-| **`Trace ID`** | 32-hex OTel / `1-<8-hex>-<24-hex>` X-Ray | `opentelemetry-instrument` (ADOT) | **Single end-to-end turn** | Shared across **every** downstream call triggered by one turn (Strands → Bedrock → KB → MCP Gateway → DynamoDB). Search one Trace ID in X-Ray / CloudWatch to view the full turn. |
+| **`Trace ID`** | 32-hex OTel / `1-<8-hex>-<24-hex>` X-Ray | **ALB** (`X-Amzn-Trace-Id`), adopted by **UI & AgentCore ADOT** *(or UI ADOT locally)* | **Single end-to-end turn** | Shared across **every** hop triggered by one turn (ALB → ECS UI → AgentCore → Bedrock → KB → MCP Lambda → DynamoDB) and echoed back to the browser in `Server-Timing`. Search one Trace ID in X-Ray / CloudWatch to view the full turn. |
 | **`Span ID`** & **`Parent Span ID`** | 16-hex (`a1b2c3d4e5f60708`) | `opentelemetry-instrument` + Strands | **Single operation inside a Trace** | Each LLM call, `@tool`, KB `Retrieve`, or MCP call gets its own `Span ID` pointing to its caller's `Parent Span ID`. This tree builds the **X-Ray latency waterfall** and **Service Map**. |
 | **`action_id`** | `ACT-<8-hex>` (`ACT-9f2c1b4a`) | `app/dynamodb_store.py` | **Staged HITL write** | Links the UI HITL Approve/Reject card to the `PENDING` checkpoint row in `pending_actions`. |
 | **`request_id` / `claim_id`** | `PTO-<8-hex>` / `EXP-<8-hex>` | `app/dynamodb_store.py` | **Approved business record** | Created **only** inside atomic `TransactWriteItems` when the user clicks **Approve**. |

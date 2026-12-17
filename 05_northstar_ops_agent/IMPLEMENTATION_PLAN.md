@@ -194,7 +194,7 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 ### Step 5 — Containerize (ARM64 + AMD64), Push to ECR & Pass 2 AWS Deployment
 * **Deliverables:**
   * `Dockerfile.agent` (`python:3.13-slim`, `linux/arm64`, launches via `opentelemetry-instrument python -m app.agent_server` on `:8080`).
-  * `Dockerfile.ui` (`python:3.13-slim`, `linux/amd64`, launches `python -m app.ui` on `0.0.0.0:7860`).
+  * `Dockerfile.ui` (`python:3.13-slim`, `linux/amd64`, launches via `opentelemetry-instrument python -m app.ui` on `0.0.0.0:7860`).
   * `.dockerignore`.
 * **Build, Push & Pass 2 Deploy Sequence (Cygwin / Bash or PowerShell — `admin` profile):**
   ```bash
