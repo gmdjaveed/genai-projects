@@ -115,7 +115,8 @@ sequenceDiagram
 ## Slide 7 — Defense-in-Depth Security & Least-Privilege IAM
 
 ### 5 Overlapping Security Layers
-1. **Perimeter:** Route 53 → ACM TLS 1.3 → **AWS WAFv2** (IP rate limit + OWASP Common + Known Bad Inputs) → Private VPC Subnets (zero public IP on ECS tasks).
+1. **Perimeter (Separated Edge Controls):**
+   * **Route 53:** Resolves `ops-agent.<YOUR_DOMAIN>` to ALB (DNS only) → **ALB SG (L4):** Allows TCP `80`/`443` only → **ALB + ACM:** Terminates HTTPS/TLS 1.3 (decrypts traffic) → **AWS WAFv2 (L7):** Inspects decrypted HTTP against IP rate limit (`100 req/5m`), OWASP Common Rules, and Known Bad Inputs → **ALB Routing + ECS SG:** Forwards sticky (`lb_cookie`) traffic to ECS tasks in **Private VPC Subnets** (zero public IP).
 2. **Authentication:** Persona-aware **Gradio Login Gate (`APP_DEMO_USERS`)** binding `maya`→`E-101`, `marcus`→`E-102`, `priya`→`E-103`, `devon`→`E-104`, `admin`→all.
 3. **Server-Side BOLA / Prompt-Injection Defense:** `GuardrailHookProvider` (`BeforeToolCallEvent`) + `confirm_pending_action()` ownership check block non-admin cross-employee access in Python—never trusting the LLM alone.
 4. **Deterministic Business Guardrails:** Pure-Python compliance validator (`app/policy_rules.py`) + `max_steps` loop breaker + HITL atomic `ConditionExpression: status = PENDING` (blocks duplicate commits).
