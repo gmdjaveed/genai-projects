@@ -270,8 +270,17 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
 
 ---
 
-### Step 6 — Zero-Cost Teardown (`terraform destroy`)
-* **Action (Cygwin / Bash — `admin` profile):**
+### Step 6 — Zero-Cost Teardown (`terraform destroy` + Disable Transaction Search)
+* **1. Disable CloudWatch Transaction Search (Account-Level Toggle — if enabled for GenAI Observability):**
+  Run via `boto3` in `../.venv` (or via AWS Console → CloudWatch → **Settings** → **Transaction Search**):
+  ```bash
+  cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
+  # Switch trace destination back to XRay (disables aws/spans ingestion)
+  ../.venv/Scripts/python.exe -c "import boto3; c=boto3.Session(profile_name='admin', region_name='us-east-1').client('xray'); print(c.update_trace_segment_destination(Destination='XRay'))"
+  # Verify status (Destination='XRay')
+  ../.venv/Scripts/python.exe -c "import boto3; c=boto3.Session(profile_name='admin', region_name='us-east-1').client('xray'); print(c.get_trace_segment_destination())"
+  ```
+* **2. Destroy all `05_*` AWS resources (Cygwin / Bash — `admin` profile):**
   ```bash
   cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent/infra
   export AWS_PROFILE=admin

@@ -29,7 +29,14 @@ Inspect each hop in order from **Route 53 → WAFv2 → ALB → ECS Fargate → 
 
 ### Step D — IMPORTANT: Disable Transaction Search & Zero-Cost Teardown When Done
 1. **Disable CloudWatch Transaction Search (Recommended after demos):**
-   - Go back to **CloudWatch → Application Signals (APM) → Transaction search** → click **Edit / Disable** so future unrelated workloads don't generate unexpected span ingestion charges.
+   Run via `boto3` in `../.venv` (or via AWS Console → CloudWatch → **Settings** → **Transaction Search**):
+   ```bash
+   cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
+   # Disable aws/spans ingestion (switch destination back to XRay)
+   ../.venv/Scripts/python.exe -c "import boto3; c=boto3.Session(profile_name='admin', region_name='us-east-1').client('xray'); print(c.update_trace_segment_destination(Destination='XRay'))"
+   # Verify status (to re-enable later, use Destination='CloudWatchLogs')
+   ../.venv/Scripts/python.exe -c "import boto3; c=boto3.Session(profile_name='admin', region_name='us-east-1').client('xray'); print(c.get_trace_segment_destination())"
+   ```
 2. **Destroy all `05_*` AWS resources back to `$0.00/hr`:**
    ```bash
    cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent/infra
