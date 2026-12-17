@@ -29,18 +29,18 @@ Never write Terraform or Python code until the design is documented and approved
    - **`IMPLEMENTATION_PLAN.md`:** The **only** linear, chronological step-by-step execution runbook (Steps 1 → 6, zero jumping between files), including Prerequisites, exact CLI commands, STS `~/.aws/config` + IAM policy snippets, versioned rollout (`TAG=v2`), and teardown.
    - **`infra/README.md`:** Pure **Terraform Infrastructure Reference** (`.tf` file map, variable placeholders, Pass-1 vs. Pass-2 toggles, `terraform output` consumers, cost/teardown guarantees, troubleshooting).
    - **`README.md`:** Short project landing page + day-to-day local dev/test cheatsheet.
-   - **`documents/*_guide.md`:** Focused deep-dive reference guides with Mermaid diagrams (IAM, MCP, Memory, HTTPS/ACM, Gradio/SSE, End-to-End Traceability).
+   - **`documents/*_guide.md`:** Focused deep-dive reference guides with Mermaid diagrams (IAM & the 3 AWS service-to-service auth patterns—Identity-Based STS, Resource-Based Policy, Service-Linked Role—plus MCP, Memory, HTTPS/ACM, Gradio/SSE, and End-to-End Traceability).
 
 ---
 
 ## Phase 2 — Modular Two-Pass Terraform (`infra/`) & IAM Hygiene
 
 1. **Two-Pass Provisioning Pattern:**
-   - **Pass 1 (defaults: `deploy_agent_runtime = false`, `ui_desired_count = 0`):** Provisions base cloud stack (S3 + Managed Bedrock KB—avoiding expensive OpenSearch OCUs—On-Demand DynamoDB, Lambda, AgentCore Gateway & Memory, ECR repos with `force_delete = true`, VPC/NAT/ALB, read-only `data "aws_route53_zone"`, ACM TLS, WAFv2, and 7 least-privilege IAM roles).
+   - **Pass 1 (defaults: `deploy_agent_runtime = false`, `ui_desired_count = 0`):** Provisions base cloud stack (S3 + Managed Bedrock KB—avoiding expensive OpenSearch OCUs—On-Demand DynamoDB, Lambda, AgentCore Gateway & Memory, ECR repos with `force_delete = true`, VPC/NAT/ALB with separated perimeter controls `Route 53 (DNS) → ALB SG (L4) → ALB+ACM (TLS 1.3 decrypt) → WAFv2 (L7) → ALB sticky route → ECS SG + Private Subnets`, read-only `data "aws_route53_zone"`, and 7 least-privilege IAM roles).
    - **Pass 2 (`-var="deploy_agent_runtime=true" -var="ui_desired_count=1"`):** Activates serverless AgentCore Runtime + ECS Fargate UI + Target Tracking Auto Scaling *after* container images are built and pushed to ECR.
 2. **Security & Secrets Hygiene:**
    - Commit only `terraform.tfvars.example` with placeholders (`<AWS_ACCOUNT_ID>`, `<YOUR_DOMAIN>`, `<DEMO_PASSWORD>`). Keep `terraform.tfvars` and `.env` strictly gitignored.
-   - Use **non-root `admin` CLI profile** (`export AWS_PROFILE=admin`) for Terraform/ECR only.
+   - Use a **non-root admin CLI profile** (`export AWS_PROFILE=<admin-profile>`) for Terraform/ECR only.
    - Pin explicit `workload_assume_role_principals` in `terraform.tfvars` (with `:root` account-delegation fallback only when empty so `terraform apply` stays valid).
    - Always reference pre-existing Route 53 Public Hosted Zones read-only via `data "aws_route53_zone"` so `terraform destroy` **never** deletes root DNS.
 3. **Known AWS First-Run Gotchas to Document:**
@@ -55,7 +55,7 @@ Build **one unified codebase** that runs and debugs in PyCharm first and deploys
 
 1. **Configuration (`app/config.py`):**
    - Load `.env` with `load_dotenv(override=False)` so Terraform/container env vars always win in AWS.
-   - In `APP_MODE=local`, authenticate via temporary STS `AssumeRole` (`AWS_PROFILE=<project>-workload` with `source_profile = genai-dev`, after `unset AWS_PROFILE` in shell). In `APP_MODE=aws`, use native IAM task/runtime roles (zero static keys).
+   - In `APP_MODE=local`, authenticate via temporary STS `AssumeRole` (`AWS_PROFILE=<project>-workload` with `source_profile = <local-dev-profile>`, after `unset AWS_PROFILE` in shell). In `APP_MODE=aws`, use native IAM task/runtime roles (zero static keys).
 2. **Decoupled 2-Container Transport (`app/client.py`):**
    - `APP_MODE=local` → `httpx.post("http://127.0.0.1:8080/invocations", ...)`
    - `APP_MODE=aws` → `boto3.client("bedrock-agentcore").invoke_agent_runtime(...)`
@@ -116,4 +116,4 @@ Always build all three tiers and verify before pushing containers:
    - Verify via read-only AWS CLI: `0` NAT Gateways, `0` Elastic IPs, `0` ALBs, `0` WAFv2 Web ACLs, and pre-existing root Route 53 Hosted Zone preserved intact.
 2. **Executive Artifacts:**
    - Generate a formula-driven **Excel cost workbook** (`documents/*_aws_cost_estimate.xlsx`) comparing *Turned Off*, *Deployed Idle (Pass 1)*, and *Low-Capacity Running (Pass 2)* by SKU, Pricing Type, and Service.
-   - Generate a **Presentation Slide Deck** (`documents/presentation_deck.md`) summarizing problem, requirements, architecture, flows, security, observability, evals, cost, and a 5-minute live demo script.
+   - Generate a **Presentation Slide Deck** in both Marp Markdown (`documents/presentation_deck.md`) and cross-platform PowerPoint (`documents/*_presentation.pptx` via `python-pptx`) summarizing problem, requirements, architecture, flows, security, observability, evals, cost, and a 5-minute live demo script.
