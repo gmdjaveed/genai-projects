@@ -108,16 +108,16 @@ sequenceDiagram
     participant OTel as CloudWatch GenAI Obs. + X-Ray
     participant Tools as Bedrock KB + Nova Lite + Memory + MCP Lambda (Active X-Ray) + DDB
 
-    Browser->>Edge: 1. DNS lookup ops-agent.<DOMAIN> -> TLS 1.3 HTTPS :443
-    Note over Edge: ACM decrypts TLS 1.3 -> WAFv2 inspects HTTP (IP rate + OWASP + Bad Inputs)<br/>ALB mints ONE trace_id in X-Amzn-Trace-Id (1-<8>-<24>)
+    Browser->>Edge: 1. DNS lookup ops-agent.DOMAIN -> TLS 1.3 HTTPS :443
+    Note over Edge: ACM decrypts TLS 1.3, WAFv2 inspects HTTP, ALB mints ONE trace_id (X-Amzn-Trace-Id)
     Edge->>UI: 2. Forward plain HTTP :7860 + X-Amzn-Trace-Id inside Private VPC
     activate UI
-    Note over UI: UI ADOT adopts SAME trace_id & opens UI Span (span_id=AAAA)<br/>Authenticates persona (APP_DEMO_USERS) & attaches runtimeSessionId
+    Note over UI: UI ADOT adopts SAME trace_id (span_id=AAAA), enforces APP_DEMO_USERS, attaches runtimeSessionId
     UI-->>OTel: Export UI span (OTLP/SigV4 -> X-Ray) + log trace_id in /ecs/northstar-ops-05-ui
     UI->>Agent: 3. InvokeAgentRuntime(runtimeSessionId, runtimeUserId, traceParent, traceId)
 
     activate Agent
-    Note over Agent: AgentCore ADOT reads traceParent -> inherits SAME trace_id!<br/>Opens Child Span (span_id=BBBB, parent=AAAA)
+    Note over Agent: AgentCore ADOT reads traceParent and inherits SAME trace_id (span_id=BBBB, parent=AAAA)
     Agent->>Tools: 4a. AgentCore Memory load (STM + LTM /preferences/ & /facts/)
     Agent->>Tools: 4b. Bedrock Converse (Nova Lite) -> toolUse: search_handbook_policy
     Agent->>Tools: 4c. Managed Bedrock KB retrieve() -> handbook chunks + S3 citations
@@ -129,7 +129,7 @@ sequenceDiagram
     deactivate Agent
 
     Agent-->>UI: 5. JSON AgentResponse (reply + SAME trace_id & xray_trace_id + Live Trace + PendingAction)
-    Note over UI: FastAPI middleware echoes SAME trace_id in HTTP header:<br/>Server-Timing: traceparent;desc="00-<trace_id>-<span_id>-01"
+    Note over UI: FastAPI middleware echoes SAME trace_id in Server-Timing header (traceparent desc 00-trace_id-span_id-01)
     UI-->>Edge: 6. Gradio response + Server-Timing header + Live Trace Panel (:7860)
     deactivate UI
     Edge-->>Browser: 7. Encrypted HTTPS :443 response delivered to client (DevTools Timing + UI Live Trace)
