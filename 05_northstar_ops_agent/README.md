@@ -11,7 +11,7 @@ An enterprise **Agentic RAG + Operations Agent** built with **Strands Agents**, 
 | **[`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md)** | **Start here to build, run, test, deploy & tear down** — single linear 6-step runbook (no jumping between files). |
 | **[`DESIGN.md`](DESIGN.md)** | Architecture (HLD/LLD), DynamoDB ER diagram, payload/tool/MCP contracts, HITL state machine, IAM & cost design. |
 | **[`infra/README.md`](infra/README.md)** | Terraform infrastructure reference (`.tf` file map, variables, Pass-1/Pass-2 toggles, outputs, cost & troubleshooting). |
-| **[`documents/`](documents/)** | Deep-dive reference guides (IAM policies, MCP Gateway, AgentCore Memory STM/LTM, ACM/ALB HTTPS, Evals, `max_steps`, Env parity). |
+| **[`documents/`](documents/)** | Deep-dive reference guides (IAM, MCP, Memory STM/LTM, ACM/ALB HTTPS, Gradio/SSE, End-to-End Traceability), **[`presentation_deck.md`](documents/presentation_deck.md)**, and **[`northstar_05_aws_cost_estimate.xlsx`](documents/northstar_05_aws_cost_estimate.xlsx)**. |
 
 ---
 
