@@ -11,6 +11,7 @@ import httpx
 
 from app.config import AppSettings, create_boto3_session
 from app.models import AgentMetrics, AgentResponse
+from app.observability import get_current_trace_context
 
 
 def generate_session_id(employee_id: str) -> str:
@@ -45,11 +46,23 @@ class AgentClient:
         return self._invoke_local_http(payload)
 
     def _invoke_local_http(self, payload: dict[str, Any]) -> AgentResponse:
+        trace_ctx = get_current_trace_context()
+        headers: dict[str, str] = {}
+        if trace_ctx["traceparent"]:
+            headers["traceparent"] = trace_ctx["traceparent"]
         try:
             with httpx.Client(timeout=120.0) as client:
-                resp = client.post(self.settings.local_agent_url, json=payload)
+                resp = client.post(
+                    self.settings.local_agent_url,
+                    json=payload,
+                    headers=headers or None,
+                )
                 resp.raise_for_status()
-                return AgentResponse.model_validate(resp.json())
+                parsed = AgentResponse.model_validate(resp.json())
+                if not parsed.metrics.trace_id and trace_ctx["trace_id"]:
+                    parsed.metrics.trace_id = trace_ctx["trace_id"]
+                    parsed.metrics.xray_trace_id = trace_ctx["xray_trace_id"]
+                return parsed
         except Exception as exc:
             return AgentResponse(
                 status="error",
@@ -57,10 +70,15 @@ class AgentClient:
                     f"Could not reach local Agent Server at {self.settings.local_agent_url}: {exc}\n"
                     "Ensure `python -m app.agent_server` is running on port 8080."
                 ),
-                metrics=AgentMetrics(model_id=self.settings.bedrock_model_id),
+                metrics=AgentMetrics(
+                    model_id=self.settings.bedrock_model_id,
+                    trace_id=trace_ctx["trace_id"],
+                    xray_trace_id=trace_ctx["xray_trace_id"],
+                ),
             )
 
     def _invoke_aws_runtime(self, payload: dict[str, Any], session_id: str) -> AgentResponse:
+        trace_ctx = get_current_trace_context()
         try:
             client = self._get_agentcore_client()
             invoke_kwargs: dict[str, Any] = {
@@ -70,17 +88,32 @@ class AgentClient:
             }
             if self.settings.agent_endpoint_name:
                 invoke_kwargs["qualifier"] = self.settings.agent_endpoint_name
+            employee_id = str(payload.get("employee_id", "")).strip()
+            if employee_id:
+                invoke_kwargs["runtimeUserId"] = employee_id
+            if trace_ctx["traceparent"]:
+                invoke_kwargs["traceParent"] = trace_ctx["traceparent"]
+            if trace_ctx["xray_trace_id"]:
+                invoke_kwargs["traceId"] = trace_ctx["xray_trace_id"]
 
             resp = client.invoke_agent_runtime(**invoke_kwargs)
             body = resp.get("response")
             raw_bytes = body.read() if hasattr(body, "read") else bytes(body or b"{}")
             data = json.loads(raw_bytes.decode("utf-8"))
-            return AgentResponse.model_validate(data)
+            parsed = AgentResponse.model_validate(data)
+            if not parsed.metrics.trace_id and trace_ctx["trace_id"]:
+                parsed.metrics.trace_id = trace_ctx["trace_id"]
+                parsed.metrics.xray_trace_id = trace_ctx["xray_trace_id"]
+            return parsed
         except Exception as exc:
             return AgentResponse(
                 status="error",
                 reply=f"AgentCore Runtime invocation failed: {exc}",
-                metrics=AgentMetrics(model_id=self.settings.bedrock_model_id),
+                metrics=AgentMetrics(
+                    model_id=self.settings.bedrock_model_id,
+                    trace_id=trace_ctx["trace_id"],
+                    xray_trace_id=trace_ctx["xray_trace_id"],
+                ),
             )
 
     def send_chat(

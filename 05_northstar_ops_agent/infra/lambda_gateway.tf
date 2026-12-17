@@ -22,6 +22,10 @@ resource "aws_lambda_function" "get_employee_record" {
   filename         = data.archive_file.employee_record_lambda.output_path
   source_code_hash = data.archive_file.employee_record_lambda.output_base64sha256
 
+  tracing_config {
+    mode = "Active"
+  }
+
   environment {
     variables = {
       EMPLOYEES_TABLE = aws_dynamodb_table.employees.name

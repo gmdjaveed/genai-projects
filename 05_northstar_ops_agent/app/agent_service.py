@@ -30,6 +30,7 @@ from app.models import (
     ConfirmRequest,
     TraceStep,
 )
+from app.observability import get_current_trace_context
 from app.policy_search import PolicySearchService
 from app.tools import TurnContext, build_local_tools
 
@@ -352,6 +353,7 @@ class OpsAgentService:
                 reply_text = re.sub(r"</?thinking>", "", raw_text).strip()
 
         total_ms = int((time.perf_counter() - started) * 1000)
+        trace_ctx = get_current_trace_context()
         status = "awaiting_confirmation" if ctx.pending_action is not None else "completed"
         return AgentResponse(
             status=status,
@@ -362,12 +364,15 @@ class OpsAgentService:
                 model_id=self.settings.bedrock_model_id,
                 total_latency_ms=total_ms,
                 steps=len(ctx.trace),
+                trace_id=trace_ctx["trace_id"],
+                xray_trace_id=trace_ctx["xray_trace_id"],
             ),
         )
 
     def handle_confirm(self, req: ConfirmRequest) -> AgentResponse:
         """Finalize a staged HITL ``PendingAction`` via atomic DynamoDB transaction."""
         started = time.perf_counter()
+        trace_ctx = get_current_trace_context()
         try:
             outcome = self.store.confirm_pending_action(
                 action_id=req.action_id,
@@ -375,6 +380,7 @@ class OpsAgentService:
                 authenticated_employee_id=req.employee_id,
                 is_admin=req.is_admin,
                 session_id=req.session_id,
+                trace_id=trace_ctx["trace_id"],
             )
         except PermissionError as exc:
             elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -395,6 +401,8 @@ class OpsAgentService:
                     model_id=self.settings.bedrock_model_id,
                     total_latency_ms=elapsed_ms,
                     steps=1,
+                    trace_id=trace_ctx["trace_id"],
+                    xray_trace_id=trace_ctx["xray_trace_id"],
                 ),
             )
         except (KeyError, ValueError) as exc:
@@ -416,6 +424,8 @@ class OpsAgentService:
                     model_id=self.settings.bedrock_model_id,
                     total_latency_ms=elapsed_ms,
                     steps=1,
+                    trace_id=trace_ctx["trace_id"],
+                    xray_trace_id=trace_ctx["xray_trace_id"],
                 ),
             )
 
@@ -451,6 +461,8 @@ class OpsAgentService:
                 model_id=self.settings.bedrock_model_id,
                 total_latency_ms=elapsed_ms,
                 steps=1,
+                trace_id=trace_ctx["trace_id"],
+                xray_trace_id=trace_ctx["xray_trace_id"],
             ),
         )
 

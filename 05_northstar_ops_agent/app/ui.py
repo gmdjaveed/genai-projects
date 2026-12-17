@@ -11,6 +11,8 @@ import json
 import logging
 
 import gradio as gr
+import uvicorn
+from fastapi import FastAPI, Request
 
 from app.client import AgentClient, generate_session_id
 from app.config import (
@@ -20,6 +22,7 @@ from app.config import (
 )
 from app.dynamodb_store import DynamoDBStore
 from app.models import AgentResponse
+from app.observability import format_server_timing_header, get_current_trace_context
 
 logging.basicConfig(
     level=logging.INFO,
@@ -45,6 +48,11 @@ def _format_trace_markdown(resp: AgentResponse) -> str:
         f"**Total Latency:** `{resp.metrics.total_latency_ms} ms` · "
         f"**Steps:** `{resp.metrics.steps}`"
     )
+    if resp.metrics.trace_id or resp.metrics.xray_trace_id:
+        lines.append(
+            f"\n**OTel Trace ID:** `{resp.metrics.trace_id}` · "
+            f"**X-Ray Trace ID:** `{resp.metrics.xray_trace_id}`"
+        )
     return "\n".join(lines)
 
 
@@ -206,6 +214,15 @@ def build_ui(
                 prompt=text,
                 is_admin=is_admin,
             )
+            logger.info(
+                "ui_chat_completed session_id=%s employee_id=%s status=%s trace_id=%s xray_trace_id=%s latency_ms=%s",
+                session_id,
+                emp_id,
+                resp.status,
+                resp.metrics.trace_id,
+                resp.metrics.xray_trace_id,
+                resp.metrics.total_latency_ms,
+            )
             updated_history.append({"role": "assistant", "content": resp.reply})
             trace_text = _format_trace_markdown(resp)
             snapshot = _format_db_snapshot(db_store, emp_id, is_admin)
@@ -255,6 +272,16 @@ def build_ui(
                 action_id=action_id,
                 decision=decision,
                 is_admin=is_admin,
+            )
+            logger.info(
+                "ui_hitl_completed session_id=%s employee_id=%s action_id=%s decision=%s status=%s trace_id=%s xray_trace_id=%s",
+                session_id,
+                emp_id,
+                action_id,
+                decision,
+                resp.status,
+                resp.metrics.trace_id,
+                resp.metrics.xray_trace_id,
             )
             updated_history = [
                 *history,
@@ -396,8 +423,8 @@ def build_ui(
     return demo
 
 
-def main() -> None:
-    cfg = AppSettings.from_env()
+def create_asgi_app(cfg: AppSettings) -> FastAPI:
+    """Mount Gradio onto FastAPI with W3C ``Server-Timing`` trace response header middleware."""
     demo = build_ui(cfg)
 
     users_map = cfg.demo_users_map
@@ -412,12 +439,30 @@ def main() -> None:
     else:
         logger.info("APP_DEMO_USERS not set; running in unauthenticated local dev mode.")
 
-    demo.launch(
-        server_name=cfg.app_host,
-        server_port=cfg.app_port,
+    fastapi_app = FastAPI(title="Northstar Cloud Ops Agent UI")
+
+    @fastapi_app.middleware("http")
+    async def attach_server_timing_header(request: Request, call_next):
+        response = await call_next(request)
+        trace_ctx = get_current_trace_context()
+        server_timing = format_server_timing_header(trace_ctx["traceparent"])
+        if server_timing:
+            response.headers["Server-Timing"] = server_timing
+        return response
+
+    return gr.mount_gradio_app(
+        fastapi_app,
+        demo,
+        path="/",
         auth=auth_fn,
         auth_message="Sign in with your Northstar Cloud demo persona (maya, marcus, priya, devon, or admin).",
     )
+
+
+def main() -> None:
+    cfg = AppSettings.from_env()
+    asgi_app = create_asgi_app(cfg)
+    uvicorn.run(asgi_app, host=cfg.app_host, port=cfg.app_port)
 
 
 if __name__ == "__main__":

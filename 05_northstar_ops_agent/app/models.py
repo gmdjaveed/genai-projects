@@ -54,6 +54,8 @@ class AgentMetrics(BaseModel):
     model_id: str = "amazon.nova-lite-v1:0"
     total_latency_ms: int = 0
     steps: int = 0
+    trace_id: str = ""
+    xray_trace_id: str = ""
 
 
 class AgentResponse(BaseModel):

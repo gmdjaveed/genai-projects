@@ -166,7 +166,9 @@ actor_id (E-102 — Marcus across ALL sessions forever)
            └── DynamoDB TransactWriteItems -> commits PTO-4a1e8c20 + immutable audit_id (AUD-2f8a6c11)
 ```
 
-> **Architectural Note on Where the Trace Starts:** Because Container 2 (`Dockerfile.ui` on ECS Fargate) is intentionally lightweight with no ADOT/X-Ray sidecar, the **OpenTelemetry / X-Ray Root Span starts inside Container 1 (`Dockerfile.agent` / AgentCore Runtime `POST /invocations`)**. Upstream hops (Route 53 → WAFv2 → ALB → ECS UI) are correlated via timestamp + `runtimeSessionId` in WAF Sampled Requests, ALB Monitoring, and `/ecs/northstar-ops-05-ui`.
+> **Architectural Note on Where the Trace Starts (Option 2 — Full End-to-End Propagation Enabled):**
+> - **Route 53 (DNS)** is UDP DNS (no HTTP headers, cached by OS/ISP) and **ACM (TLS 1.3)** is pre-HTTP—neither can carry an HTTP `trace_id` (tracked via Route 53 Query Logs & ALB TLS metrics).
+> - **ALB → ECS Fargate UI → AgentCore Runtime → Downstream:** ALB injects `X-Amzn-Trace-Id`, **Container 2 (`Dockerfile.ui`)** runs under `opentelemetry-instrument` (`aws-opentelemetry-distro`) to extract that `trace_id`, echoes W3C **`Server-Timing: traceparent;desc="00-<trace_id>-<span_id>-01"`** on HTTP responses, logs `[trace_id=...]` into `/ecs/northstar-ops-05-ui`, and passes `traceParent` + `traceId` directly into `bedrock-agentcore:InvokeAgentRuntime` so **Container 1**, **Bedrock**, **Memory**, **MCP Lambda (Active X-Ray)**, and **DynamoDB `audit_log`** all share **ONE unbroken `trace_id`**!
 
 ### Complete ID Reference Table
 
@@ -204,5 +206,65 @@ flowchart TD
 
 ### One-Sentence Summary (`Session ID` vs. `Trace ID` vs. `Span ID`)
 - **`Session ID`** groups **multiple turns** in one conversation (memory & microVM scope).
-- **`Trace ID`** tracks **one single turn** end-to-end across all downstream AWS calls.
-- **`Span ID`** (linked via **`Parent Span ID`**) measures **each individual step** (Memory, Nova Lite, KB, MCP Lambda, DynamoDB) inside that Trace so you can pinpoint latency, tokens, and errors down to the millisecond.
+- **`Trace ID`** tracks **one single turn** end-to-end across **ALB → ECS UI → AgentCore → Bedrock → MCP Lambda → DynamoDB**.
+- **`Span ID`** (linked via **`Parent Span ID`**) measures **each individual step** inside that Trace so you can pinpoint latency, tokens, and errors down to the millisecond.
+
+---
+
+## 6. Hands-On Walkthrough: Trace One Single Chat Request End-to-End
+
+Follow these 7 steps to trace **one single click** from your browser through every AWS layer and back:
+
+1. **Browser DevTools (`F12 → Network`) & Gradio UI:**
+   - Open `https://ops-agent.<YOUR_DOMAIN>`, sign in (e.g., `marcus`), and copy the **`Session ID`** (`ns-ops-e-102-...`).
+   - Send one prompt. In **DevTools → Network → Timing**, inspect the **`Server-Timing: traceparent;desc="00-<TRACE_ID>-<SPAN_ID>-01"`** response header.
+   - In the Gradio **Live Agent Execution Trace** panel, copy the **`OTel Trace ID`** (`<TRACE_ID>`) and **`X-Ray Trace ID`** (`1-<first 8>-<last 24>`).
+2. **Edge Layer (Route 53 / WAFv2 / ALB):**
+   - **WAFv2 → `northstar-ops-05-alb-waf` → Sampled requests:** Confirm `ALLOW` around your UTC minute.
+   - **EC2 → Load Balancers → `northstar-ops-05-alb` → Monitoring:** Confirm `2XX` routing to your healthy ECS target.
+3. **Interleaved UI + Agent Logs in CloudWatch Logs Insights:**
+   - Select **both** `/ecs/northstar-ops-05-ui` and `/aws/bedrock-agentcore/runtimes/northstar_ops_05_agent-...-northstar_ops_05_endpoint` and run:
+     ```sql
+     fields @timestamp, @logStream, @message
+     | filter @message like /<TRACE_ID>/
+     | parse @message /trace_id=(?<trace_id>[0-9a-f]+)\s+span_id=(?<span_id>[0-9a-f]+)/
+     | display @timestamp, @logStream, trace_id, span_id, @message
+     | sort @timestamp asc
+     | limit 200
+     ```
+4. **OpenTelemetry Span Tree in `aws/spans` (CloudWatch Logs Insights):**
+   - Select log group **`aws/spans`** and run:
+     ```sql
+     fields @timestamp, name, kind, spanId, parentSpanId, durationNano/1000000 as duration_ms, status.code
+     | filter traceId = "<TRACE_ID>"
+     | sort startTimeUnixNano asc
+     | limit 200
+     ```
+5. **Visual Waterfall & Service Map (X-Ray + GenAI Observability):**
+   - **CloudWatch → X-Ray traces → Traces:** Filter by Trace ID **`1-<first 8>-<last 24>`** to view the unbroken waterfall (`ECS UI → AgentCore Runtime → Bedrock → MCP Lambda → DynamoDB`).
+   - **CloudWatch → GenAI Observability → Bedrock AgentCore → `northstar_ops_05_agent`:** Filter by **`<SESSION_ID>`** to inspect tokens, prompts, and tool spans.
+6. **Downstream Lambda & AgentCore Memory:**
+   - **CloudWatch Logs → `/aws/lambda/northstar-ops-05-get-employee-record`:** Confirm `Invoked MCP tool=get_employee_record`.
+   - **Bedrock AgentCore → Memory → `northstar_ops_05_memory`:** Confirm STM events + extracted LTM records (`/preferences/E-102/`, `/facts/E-102/`).
+7. **DynamoDB Audit Trail:**
+   - Open `northstar-ops-05-audit-log` (or Gradio's **Live DynamoDB State Inspector**) → verify the `audit_id` (`AUD-...`) row contains matching `session_id`, `action_id`, and `trace_id` inside `details_json`.
+
+> **Screenshot Redaction Reminder:** Before saving any terminal log or AWS Console screenshot into `outputs/`, always blur/redact your **12-digit AWS Account ID**.
+
+### Direct 1-Click AWS Console Shortcuts (`us-east-1`)
+* **Open ONE X-Ray Trace (`1-...` ID from UI):** `https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#xray:traces/<XRAY_TRACE_ID>`
+* **X-Ray Traces Query Page:** `https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#xray:traces/query`
+* **X-Ray Trace Map (Service Map):** `https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#xray:service-map/map`
+* **CloudWatch GenAI Observability (Bedrock AgentCore):** `https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#gen-ai-observability/agent-core`
+* **CloudWatch Transaction Search (Enable / Disable):** `https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#application-signals:transaction-search`
+* **CloudWatch Logs Insights:** `https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#logsV2:logs-insights`
+
+### Quick Bash One-Liner (Prints Direct Console URLs + Queries for Any `trace_id`)
+```bash
+TRACE_ID="<32-hex-OTEL-TRACE-ID>"
+XRAY_ID="1-${TRACE_ID:0:8}-${TRACE_ID:8}"
+echo "X-Ray Trace:  https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#xray:traces/${XRAY_ID}"
+echo "GenAI Obs:    https://us-east-1.console.aws.amazon.com/cloudwatch/home?region=us-east-1#gen-ai-observability/agent-core"
+echo "Logs Filter:  filter @message like /${TRACE_ID}/ | sort @timestamp asc"
+echo "Spans Filter: filter traceId = \"${TRACE_ID}\" | sort startTimeUnixNano asc"
+```

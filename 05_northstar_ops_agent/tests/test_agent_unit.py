@@ -10,6 +10,12 @@ from app.agent_service import GuardrailHookProvider, OpsAgentService
 from app.config import AppSettings, parse_demo_users, resolve_user_persona
 from app.dynamodb_store import DynamoDBStore
 from app.models import ConfirmRequest
+from app.observability import (
+    format_server_timing_header,
+    format_traceparent,
+    format_xray_trace_id,
+    get_current_trace_context,
+)
 from app.policy_search import PolicySearchService
 from app.tools import TurnContext, build_local_tools
 
@@ -211,3 +217,46 @@ def test_max_steps_loop_guardrail_triggers(
             assert ev.cancel_tool is not None
             assert "Loop guardrail triggered" in ev.cancel_tool
             assert ctx.trace[-1].status == "blocked_max_steps"
+
+
+def test_observability_trace_helpers_and_audit_log_trace_id(
+    moto_ddb_store: DynamoDBStore,
+) -> None:
+    otel_tid = "6b22d79d73249c13655ed73c4730cdc2"
+    span_id = "77ff09d8e13c5950"
+
+    assert format_xray_trace_id(otel_tid) == "1-6b22d79d-73249c13655ed73c4730cdc2"
+    tp = format_traceparent(otel_tid, span_id, sampled=True)
+    assert tp == "00-6b22d79d73249c13655ed73c4730cdc2-77ff09d8e13c5950-01"
+    assert format_server_timing_header(tp) == f'traceparent;desc="{tp}"'
+
+    # Without an active OTel span, get_current_trace_context degrades safely to empty strings
+    empty_ctx = get_current_trace_context()
+    assert set(empty_ctx.keys()) == {"trace_id", "span_id", "xray_trace_id", "traceparent"}
+
+    # Audit log persists trace_id inside details_json on HITL decision
+    pending = moto_ddb_store.create_pending_action(
+        session_id="ns-ops-e102-trace-test-00000000000000",
+        employee_id="E-102",
+        tool_name="submit_pto_request",
+        payload={
+            "employee_id": "E-102",
+            "start_date": "2027-03-10",
+            "end_date": "2027-03-11",
+            "days_requested": 2.0,
+            "leave_type": "pto",
+            "reason": "Trace test",
+        },
+        summary="2-day PTO for E-102",
+    )
+    moto_ddb_store.confirm_pending_action(
+        action_id=pending.action_id,
+        decision="REJECT",
+        authenticated_employee_id="E-102",
+        is_admin=False,
+        session_id="ns-ops-e102-trace-test-00000000000000",
+        trace_id=otel_tid,
+    )
+    snap = moto_ddb_store.get_state_snapshot(employee_id="E-102", is_admin=False)
+    assert len(snap["audit_log"]) == 1
+    assert otel_tid in snap["audit_log"][0]["details_json"]

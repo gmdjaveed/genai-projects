@@ -153,6 +153,7 @@ class DynamoDBStore:
         authenticated_employee_id: str,
         is_admin: bool,
         session_id: str,
+        trace_id: str = "",
     ) -> dict[str, Any]:
         """Atomically Approve or Reject a staged ``PendingAction``.
 
@@ -198,7 +199,11 @@ class DynamoDBStore:
                 "event_type": "HITL_DECISION",
                 "decision": "REJECT",
                 "details_json": json.dumps(
-                    {"tool_name": tool_name, "summary": pending.get("summary", "")},
+                    {
+                        "tool_name": tool_name,
+                        "summary": pending.get("summary", ""),
+                        "trace_id": trace_id,
+                    },
                     sort_keys=True,
                 ),
             }
@@ -361,6 +366,7 @@ class DynamoDBStore:
                     "tool_name": tool_name,
                     "created_record_id": created_record_id,
                     "summary": pending.get("summary", ""),
+                    "trace_id": trace_id,
                 },
                 sort_keys=True,
             ),

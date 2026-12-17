@@ -237,6 +237,37 @@ Build **`05_northstar_ops_agent`** (**Northstar Cloud HR & Expense Operations Ag
      * **ECS Service → Auto Scaling:** Target Tracking CPU/Memory (> 80%) policies and CloudWatch Alarms active.
   4. Save redacted verification screenshots in `outputs/`.
 
+* **Rolling Out Future Code Updates (`:v2`, `:v3`, ... — Local Verify → Versioned AWS Rollout):**
+  *(Bumping `agent_image_tag` / `ui_image_tag` forces both AgentCore Runtime and ECS Fargate to pull the new image cleanly alongside any Terraform updates.)*
+  ```bash
+  cd /cygdrive/c/AppsData/PhythonWorkspace/genai-projects/05_northstar_ops_agent
+
+  # 1. Verify offline unit tests & local smoke test before building containers
+  ../.venv/Scripts/python.exe -m pytest -m "not integration" -v
+  # (Optionally start `python -m app.agent_server` + `python -m app.ui` to sanity-check locally)
+
+  # 2. Authenticate Docker to ECR & push versioned images (e.g., TAG=v2)
+  export TAG=v2
+  docker info >/dev/null && docker buildx version
+  aws ecr get-login-password --region us-east-1 --profile admin \
+    | docker login --username AWS --password-stdin <AWS_ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com
+
+  docker buildx build --progress=plain --platform linux/arm64 -f Dockerfile.agent \
+    -t <AGENT_ECR_REPOSITORY_URL>:${TAG} --push .
+  docker buildx build --progress=plain --platform linux/amd64 -f Dockerfile.ui \
+    -t <UI_ECR_REPOSITORY_URL>:${TAG} --push .
+
+  # 3. Roll out new image tags + any IAM/ECS/Lambda Terraform updates
+  cd infra
+  export AWS_PROFILE=admin
+  terraform apply -var-file="terraform.tfvars" \
+    -var="deploy_agent_runtime=true" \
+    -var="ui_desired_count=1" \
+    -var="agent_image_tag=${TAG}" \
+    -var="ui_image_tag=${TAG}"
+  ```
+  Wait **~1–2 minutes** for the ECS rolling deployment to stabilize, then verify **`Server-Timing`** header in Browser DevTools, **`OTel Trace ID` / `X-Ray Trace ID`** in the Gradio Live Trace panel, interleaved UI + Agent logs in CloudWatch Logs Insights, X-Ray Service Map, and `trace_id` inside DynamoDB `audit_log`.
+
 ---
 
 ### Step 6 — Zero-Cost Teardown (`terraform destroy`)

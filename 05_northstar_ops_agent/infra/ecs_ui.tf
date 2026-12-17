@@ -80,7 +80,17 @@ resource "aws_ecs_task_definition" "ui" {
         { name = "DDB_AUDIT_LOG_TABLE", value = aws_dynamodb_table.audit_log.name },
         { name = "APP_DEMO_USERS", value = var.app_demo_users },
         { name = "APP_HOST", value = "0.0.0.0" },
-        { name = "APP_PORT", value = tostring(var.ui_port) }
+        { name = "APP_PORT", value = tostring(var.ui_port) },
+        { name = "OTEL_PYTHON_DISTRO", value = "aws_distro" },
+        { name = "OTEL_PYTHON_CONFIGURATOR", value = "aws_configurator" },
+        { name = "OTEL_SERVICE_NAME", value = "${var.project_prefix}-ui" },
+        { name = "OTEL_PROPAGATORS", value = "tracecontext,baggage,xray" },
+        { name = "OTEL_TRACES_EXPORTER", value = "otlp" },
+        { name = "OTEL_METRICS_EXPORTER", value = "none" },
+        { name = "OTEL_LOGS_EXPORTER", value = "none" },
+        { name = "OTEL_EXPORTER_OTLP_PROTOCOL", value = "http/protobuf" },
+        { name = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", value = "https://xray.${var.aws_region}.amazonaws.com/v1/traces" },
+        { name = "OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED", value = "true" }
       ]
 
       logConfiguration = {

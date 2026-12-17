@@ -342,6 +342,15 @@ resource "aws_iam_role_policy" "lambda" {
           "logs:PutLogEvents"
         ]
         Resource = "${aws_cloudwatch_log_group.lambda_employee.arn}:*"
+      },
+      {
+        Sid    = "LambdaXRayActiveTracing"
+        Effect = "Allow"
+        Action = [
+          "xray:PutTraceSegments",
+          "xray:PutTelemetryRecords"
+        ]
+        Resource = "*"
       }
     ]
   })
@@ -379,7 +388,8 @@ resource "aws_iam_role_policy" "ui_task" {
         Sid    = "InvokeAgentCoreRuntimeScoped"
         Effect = "Allow"
         Action = [
-          "bedrock-agentcore:InvokeAgentRuntime"
+          "bedrock-agentcore:InvokeAgentRuntime",
+          "bedrock-agentcore:InvokeAgentRuntimeForUser"
         ]
         Resource = var.deploy_agent_runtime ? [
           aws_bedrockagentcore_agent_runtime.ops[0].agent_runtime_arn,
@@ -397,6 +407,17 @@ resource "aws_iam_role_policy" "ui_task" {
           "dynamodb:Query"
         ]
         Resource = local.dynamodb_table_arns
+      },
+      {
+        Sid    = "UiTaskXRayOpenTelemetryExport"
+        Effect = "Allow"
+        Action = [
+          "xray:PutTraceSegments",
+          "xray:PutTelemetryRecords",
+          "xray:GetSamplingRules",
+          "xray:GetSamplingTargets"
+        ]
+        Resource = "*"
       }
     ]
   })
@@ -511,7 +532,8 @@ resource "aws_iam_role_policy" "workload" {
         Sid    = "AgentCoreRuntimeInvokeScoped"
         Effect = "Allow"
         Action = [
-          "bedrock-agentcore:InvokeAgentRuntime"
+          "bedrock-agentcore:InvokeAgentRuntime",
+          "bedrock-agentcore:InvokeAgentRuntimeForUser"
         ]
         Resource = [
           "arn:aws:bedrock-agentcore:${var.aws_region}:${local.account_id}:runtime/${local.agentcore_name_prefix}_*"
