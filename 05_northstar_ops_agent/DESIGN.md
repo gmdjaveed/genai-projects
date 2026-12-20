@@ -290,6 +290,131 @@ Both Local HTTP mode and AWS `invoke_agent_runtime` speak the **exact same JSON 
   }
   ```
 
+#### Data Models & Contract Flow (`app/models.py`)
+
+```mermaid
+flowchart LR
+    subgraph Inbound["1. Inbound Requests (UI -> Agent)"]
+        CR["ChatRequest<br/>(action='chat', prompt)"]
+        CFR["ConfirmRequest<br/>(action='confirm', action_id, decision)"]
+    end
+
+    subgraph Internal["2. Internal Tool DTOs (During Turn)"]
+        PC["PolicyChunk<br/>(Bedrock KB passages)"]
+        COMP["ComplianceResult<br/>(Python policy validator)"]
+    end
+
+    subgraph Outbound["3. Outbound Response Envelope (Agent -> UI)"]
+        AR["AgentResponse<br/>(status, reply)"]
+        PA["PendingAction (0..1)<br/>(HITL Approve/Reject card)"]
+        TS["TraceStep (0..*)<br/>(Live Trace panel)"]
+        AM["AgentMetrics (1)<br/>(Latency, steps, X-Ray ID)"]
+        AR --> PA
+        AR --> TS
+        AR --> AM
+    end
+
+    CR --> PC
+    CR --> COMP
+    PC --> AR
+    COMP -->|"if compliant"| PA
+    COMP --> AR
+    CFR -->|"resolves action_id"| AR
+```
+
+```mermaid
+classDiagram
+    class BaseModel {
+        <<Pydantic>>
+    }
+
+    class ChatRequest {
+        +Literal action = "chat"
+        +str session_id
+        +str employee_id
+        +bool is_admin = False
+        +str prompt
+    }
+
+    class ConfirmRequest {
+        +Literal action = "confirm"
+        +str session_id
+        +str employee_id
+        +bool is_admin = False
+        +str action_id
+        +Literal decision
+    }
+
+    class AgentResponse {
+        +Literal status
+        +str reply
+        +PendingAction pending_action
+        +list~TraceStep~ trace
+        +AgentMetrics metrics
+    }
+
+    class PendingAction {
+        +str action_id
+        +str tool_name
+        +str summary
+        +str employee_id
+        +dict payload
+        +str status = "PENDING"
+    }
+
+    class TraceStep {
+        +int step
+        +Literal type
+        +str name
+        +int latency_ms
+        +str status
+        +str detail
+    }
+
+    class AgentMetrics {
+        +str model_id
+        +int total_latency_ms
+        +int steps
+        +str trace_id
+        +str xray_trace_id
+    }
+
+    class PolicyChunk {
+        +str source_uri
+        +str source_file
+        +str snippet
+        +float score
+    }
+
+    class ComplianceResult {
+        +bool compliant
+        +list~str~ violations
+        +list~str~ warnings
+        +list~str~ policy_references
+        +str summary
+    }
+
+    BaseModel <|-- ChatRequest
+    BaseModel <|-- ConfirmRequest
+    BaseModel <|-- AgentResponse
+    BaseModel <|-- PendingAction
+    BaseModel <|-- TraceStep
+    BaseModel <|-- AgentMetrics
+    BaseModel <|-- PolicyChunk
+    BaseModel <|-- ComplianceResult
+
+    AgentResponse "1" *-- "0..1" PendingAction : stages HITL
+    AgentResponse "1" *-- "0..*" TraceStep : records steps
+    AgentResponse "1" *-- "1" AgentMetrics : attaches telemetry
+
+    ChatRequest ..> AgentResponse : produces
+    ConfirmRequest ..> AgentResponse : produces
+    ConfirmRequest ..> PendingAction : resolves by action_id
+    PolicyChunk ..> TraceStep : logged as kb_tool
+    ComplianceResult ..> TraceStep : logged as tool
+    ComplianceResult ..> PendingAction : gates staging
+```
+
 ### 4.4 Tool Contracts (4 Core Capabilities / 5 Tools)
 
 | # | Tool Name | Execution Location | Mode | Contract & Policy Guardrails |
