@@ -521,6 +521,224 @@ erDiagram
 * **`E-103` Priya Patel** (`priya` — Product Manager, 1.5 years tenure) — 15-day PTO tier, only **2.0 PTO days left** (triggers insufficient-balance server-side guardrail on a 5-day PTO request).
 * **`E-104` Devon Brooks** (`devon` — Account Executive, 2.2 years tenure) — frequent business travel (tests \$75/day meal cap, \$25 receipt rule, and client-event alcohol approval).
 
+### 4.7 Application Class Diagram (`app/`)
+
+The diagram below shows all **15 classes** across `05_northstar_ops_agent/app/`, grouped by architectural layer and responsibility:
+
+```mermaid
+classDiagram
+    direction TB
+
+    %% External Base Classes
+    class BaseModel {
+        <<Pydantic>>
+        +model_validate(data)
+        +model_dump() dict
+    }
+    class HookProvider {
+        <<Strands SDK>>
+        +register_hooks(registry)
+    }
+
+    %% Layer 1: Shared Foundation
+    class AppSettings {
+        <<dataclass frozen — config.py>>
+        +str app_mode
+        +str aws_region
+        +str aws_profile
+        +str bedrock_model_id
+        +str bedrock_kb_id
+        +str agentcore_memory_id
+        +str agentcore_gateway_url
+        +str agent_runtime_arn
+        +int max_agent_steps
+        +str app_demo_users
+        +from_env() AppSettings
+        +has_bedrock_kb() bool
+        +has_agentcore_memory() bool
+        +has_agentcore_gateway() bool
+        +demo_users_map() dict
+    }
+
+    %% Layer 1: Data Models (models.py)
+    class ChatRequest {
+        <<models.py>>
+        +Literal action
+        +str session_id
+        +str employee_id
+        +bool is_admin
+        +str prompt
+    }
+    class ConfirmRequest {
+        <<models.py>>
+        +Literal action
+        +str session_id
+        +str employee_id
+        +bool is_admin
+        +str action_id
+        +Literal decision
+    }
+    class AgentResponse {
+        <<models.py>>
+        +Literal status
+        +str reply
+        +PendingAction pending_action
+        +list~TraceStep~ trace
+        +AgentMetrics metrics
+    }
+    class PendingAction {
+        <<models.py>>
+        +str action_id
+        +str tool_name
+        +str summary
+        +str employee_id
+        +dict payload
+        +str status
+    }
+    class TraceStep {
+        <<models.py>>
+        +int step
+        +Literal type
+        +str name
+        +int latency_ms
+        +str status
+        +str detail
+    }
+    class AgentMetrics {
+        <<models.py>>
+        +str model_id
+        +int total_latency_ms
+        +int steps
+        +str trace_id
+        +str xray_trace_id
+    }
+    class PolicyChunk {
+        <<models.py>>
+        +str source_uri
+        +str source_file
+        +str snippet
+        +float score
+    }
+    class ComplianceResult {
+        <<models.py>>
+        +bool compliant
+        +list~str~ violations
+        +list~str~ warnings
+        +list~str~ policy_references
+        +str summary
+    }
+
+    %% Layer 2: Transport (client.py)
+    class AgentClient {
+        <<client.py>>
+        +AppSettings settings
+        +Session session
+        +send_chat(...) AgentResponse
+        +send_confirm(...) AgentResponse
+        -_invoke(payload, session_id) AgentResponse
+        -_invoke_local_http(payload) AgentResponse
+        -_invoke_aws_runtime(payload, session_id) AgentResponse
+    }
+
+    %% Layer 3: Agent Orchestrator (agent_service.py + tools.py)
+    class OpsAgentService {
+        <<agent_service.py>>
+        +AppSettings settings
+        +DynamoDBStore store
+        +PolicySearchService policy_search
+        +bool enable_mcp
+        +bool enable_memory
+        +handle_invocation(payload) dict
+        +handle_chat(req) AgentResponse
+        +handle_confirm(req) AgentResponse
+        -_build_model() BedrockModel
+    }
+    class GuardrailHookProvider {
+        <<agent_service.py>>
+        +TurnContext ctx
+        +register_hooks(registry)
+        +on_before_tool_call(event)
+        +on_after_tool_call(event)
+    }
+    class TurnContext {
+        <<dataclass — tools.py>>
+        +str session_id
+        +str authenticated_employee_id
+        +bool is_admin
+        +DynamoDBStore store
+        +PolicySearchService policy_search
+        +int max_steps
+        +list~TraceStep~ trace
+        +PendingAction pending_action
+        +int tool_calls_count
+        +record_step(...) TraceStep
+        +authorize_employee(emp_id) str
+    }
+
+    %% Layer 4: Persistence & RAG
+    class DynamoDBStore {
+        <<dynamodb_store.py>>
+        +AppSettings settings
+        +Table employees_table
+        +Table pto_table
+        +Table expenses_table
+        +Table pending_table
+        +Table audit_table
+        +get_employee(emp_id) dict
+        +create_pending_action(...) PendingAction
+        +get_pending_action(action_id) dict
+        +confirm_pending_action(...) dict
+        +get_state_snapshot(emp_id, is_admin) dict
+    }
+    class PolicySearchService {
+        <<policy_search.py>>
+        +AppSettings settings
+        +bool use_local_fallback
+        +search(query, top_k) list~PolicyChunk~
+    }
+
+    %% Inheritance
+    BaseModel <|-- ChatRequest
+    BaseModel <|-- ConfirmRequest
+    BaseModel <|-- AgentResponse
+    BaseModel <|-- PendingAction
+    BaseModel <|-- TraceStep
+    BaseModel <|-- AgentMetrics
+    BaseModel <|-- PolicyChunk
+    BaseModel <|-- ComplianceResult
+    HookProvider <|-- GuardrailHookProvider
+
+    %% Composition & Dependencies
+    AgentResponse *-- "0..1" PendingAction
+    AgentResponse *-- "0..*" TraceStep
+    AgentResponse *-- "1" AgentMetrics
+
+    AgentClient --> AppSettings : uses
+    AgentClient ..> AgentResponse : parses & returns
+
+    OpsAgentService --> AppSettings : uses
+    OpsAgentService --> DynamoDBStore : owns
+    OpsAgentService --> PolicySearchService : owns
+    OpsAgentService ..> TurnContext : creates per turn
+    OpsAgentService ..> GuardrailHookProvider : registers
+    OpsAgentService ..> ChatRequest : validates
+    OpsAgentService ..> ConfirmRequest : validates
+    OpsAgentService ..> AgentResponse : builds & dumps
+
+    GuardrailHookProvider --> TurnContext : enforces rules on
+    TurnContext --> DynamoDBStore : reads/stages
+    TurnContext --> PolicySearchService : searches KB
+    TurnContext o-- "0..*" TraceStep : records
+    TurnContext o-- "0..1" PendingAction : holds
+
+    DynamoDBStore --> AppSettings : uses
+    DynamoDBStore ..> PendingAction : creates
+    PolicySearchService --> AppSettings : uses
+    PolicySearchService ..> PolicyChunk : returns
+```
+
+*Note: The remaining 4 modules in `app/` are functional (class-free): `app/ui.py` (Gradio + FastAPI ASGI app), `app/agent_server.py` (AgentCore HTTP entrypoint), `app/policy_rules.py` (deterministic Python compliance rules returning `ComplianceResult`), and `app/observability.py` (OpenTelemetry / X-Ray trace ID helpers).*
+
 ---
 
 ## 5. End-to-End Flows & IAM Segregation Model
