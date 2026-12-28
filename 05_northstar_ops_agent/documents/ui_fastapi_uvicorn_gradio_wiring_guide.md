@@ -1,0 +1,170 @@
+# Gradio + FastAPI + ASGI + Uvicorn Wiring Guide
+
+> **Project Context:** `05_northstar_ops_agent` ([`../app/ui.py`](../app/ui.py))  
+> **Purpose:** Plain-English, line-by-line guide explaining how **Gradio**, **FastAPI**, **ASGI**, and **Uvicorn** connect at **Startup Time** and **Click Time**, with Java web-stack equivalents and a minimal 30-line working example.  
+> **Companion Doc:** See [`gradio_spa_sse_and_scaling_guide.md`](gradio_spa_sse_and_scaling_guide.md) for how Gradio handles browser SSE connections and ALB stickiness.
+
+---
+
+## 1. How the 4 Layers Fit Together (Java Mental Model)
+
+Think of the UI container (`Dockerfile.ui`) as **4 nested layers**—an exact 1-to-1 match with Java's web stack:
+
+| Python Piece | What It Actually Is | Exact Java Equivalent | Role in [`app/ui.py`](../app/ui.py) |
+| :--- | :--- | :--- | :--- |
+| **`uvicorn`** | The **HTTP Web Server** listening on port `7860` | **Tomcat / Netty** | Opens the TCP socket (`0.0.0.0:7860`), parses raw HTTP bytes, and sends HTTP responses back. |
+| **`ASGI`** | *Asynchronous Server Gateway Interface* — the standard **interface/contract** between a web server (`uvicorn`) and a Python web app | **Servlet API** (`HttpServletRequest` / `Filter`) | Lets `uvicorn` pass HTTP requests into `FastAPI` asynchronously (ideal for Gradio SSE streams). |
+| **`FastAPI`** | The **Web Framework** implementing ASGI | **Spring Boot / Spring MVC** | Provides `@fastapi_app.middleware("http")` (a Servlet `Filter`) so we can attach the W3C `Server-Timing` trace header to every response. |
+| **`Gradio`** | The **UI Component Framework** (mounted *inside* FastAPI via `gr.mount_gradio_app`) | **UI View Layer** (like Vaadin / React SPA served by Spring) | Auto-generates the browser HTML/JS and wires UI button clicks directly to Python handler functions. |
+
+---
+
+## 2. Startup Time: Wrapping the "Nesting Dolls"
+
+When you run `python -m app.ui`, Python executes the file top-to-bottom **once** to assemble the 3 layers inside each other. At startup, **event handlers (like `on_submit` or `on_send`) do NOT run yet**—`.click(...)` only *registers* them (just like `button.addActionListener(...)` in Java).
+
+```mermaid
+flowchart TD
+    subgraph UVI["3. uvicorn.run(asgi_app, port=7860) — Outer Web Server (like Tomcat)"]
+        direction TB
+        subgraph FA["2. fastapi_app = FastAPI() — HTTP App + Middleware Filter (like Spring Boot)"]
+            direction TB
+            MW["@fastapi_app.middleware('http')\nattach_server_timing_header(request, call_next)\n(Runs BEFORE & AFTER every HTTP request)"]
+            subgraph GR["1. demo = gr.Blocks() — Mounted at '/' via gr.mount_gradio_app()"]
+                direction TB
+                UI["Widgets: Textboxes, Dropdown, Chatbot, HITL Card, Live Trace"]
+                WIRE["submit_btn.click(fn=on_submit, inputs=[...], outputs=[...])\n(Registers event listener — does NOT run yet!)"]
+            end
+            MW --> GR
+        end
+    end
+```
+
+---
+
+## 3. Minimal 30-Line Example (2 Fields + 1 Submit Button)
+
+This is the **exact same wiring** used in [`app/ui.py`](../app/ui.py), stripped down to 2 input fields:
+
+```python
+import gradio as gr
+import uvicorn
+from fastapi import FastAPI, Request
+
+# 1. GRADIO LAYER: Define UI widgets + Python handler + click wiring
+with gr.Blocks() as demo:
+    name_box = gr.Textbox(label="Employee Name")
+    days_box = gr.Number(label="PTO Days", value=2)
+    submit_btn = gr.Button("Submit")
+    result_box = gr.Textbox(label="Result", interactive=False)
+
+    # Normal Python function: parameters match `inputs=[...]` in exact order
+    def on_submit(name: str, days: float) -> str:
+        return f"Submitted {int(days)} PTO days for {name}!"
+
+    # Wiring: Click -> calls on_submit(name_box, days_box) -> writes return value to result_box
+    submit_btn.click(
+        fn=on_submit,
+        inputs=[name_box, days_box],   # Passed as (name, days)
+        outputs=[result_box],          # Return value goes into result_box
+    )
+
+# 2. FASTAPI (ASGI) LAYER: Wrap Gradio so we can add an HTTP Filter (Middleware)
+fastapi_app = FastAPI()
+
+@fastapi_app.middleware("http")
+async def add_trace_header(request: Request, call_next):
+    response = await call_next(request)            # Run Gradio / route first
+    response.headers["Server-Timing"] = 'traceparent;desc="00-abc...-def...-01"'
+    return response
+
+# Mount Gradio inside FastAPI at "/" (returns an ASGI app)
+asgi_app = gr.mount_gradio_app(fastapi_app, demo, path="/")
+
+# 3. UVICORN LAYER: Start the HTTP server on port 7860
+if __name__ == "__main__":
+    uvicorn.run(asgi_app, host="127.0.0.1", port=7860)
+```
+
+---
+
+## 4. Line-by-Line Plain-English Translation
+
+| Exact Line of Code | What It Actually Does (Plain English) |
+| :--- | :--- |
+| `with gr.Blocks() as demo:` | Opens a blank web page container named `demo`. Every widget indented inside this block is placed onto that page. |
+| `name_box = gr.Textbox(...)` | Creates an HTML input box on the page and assigns it to the Python variable `name_box`. |
+| `def on_submit(name, days):` | Defines a normal Python function (nothing Gradio-specific). |
+| `submit_btn.click(fn=on_submit, inputs=[name_box, days_box], outputs=[result_box])` | Tells Gradio: *"When the browser clicks `submit_btn`, grab the browser's current values from `name_box` and `days_box`, call `on_submit(name, days)`, and put the returned value back into `result_box`."* |
+| `fastapi_app = FastAPI()` | Creates an empty web application (like `SpringApplication`) that speaks the ASGI interface. |
+| `@fastapi_app.middleware("http")` | Tells FastAPI: *"Wrap EVERY incoming HTTP request with the function below (just like a Java Servlet `Filter`)."* |
+| `response = await call_next(request)` | **The key line!** Passes the request inward to Gradio, waits (`await`) for Gradio + `on_submit` to finish, and hands back the HTTP `response`. *(Exact equivalent of `chain.doFilter(req, res)` in Java.)* |
+| `response.headers["Server-Timing"] = ...` | Stamps our W3C trace header onto the `response` right before it leaves the server. |
+| `asgi_app = gr.mount_gradio_app(fastapi_app, demo, path="/")` | Plugs the Gradio `demo` app into `fastapi_app` at URL `/` so all browser traffic goes through FastAPI's middleware first, then into Gradio. |
+| `uvicorn.run(asgi_app, host="127.0.0.1", port=7860)` | Starts the web server (Tomcat) on port `7860` and hands it our wrapped `asgi_app`, which then listens for browser requests. |
+
+---
+
+## 5. Click Time: Following One Button Click End-to-End
+
+When the user types `"Marcus"` and `2` in the browser and clicks **Submit**, follow steps **1 → 6**:
+
+```mermaid
+flowchart LR
+    B["Browser\nname='Marcus', days=2\nClicks Submit"] -->|"1. HTTP POST :7860"| U["uvicorn\n(receives raw HTTP)"]
+    U -->|"2. Calls ASGI app"| M1["add_trace_header()\nRuns BEFORE call_next()"]
+    M1 -->|"3. await call_next(request)"| G["Gradio (mounted at '/')\nLooks up submit_btn.click wiring"]
+    G -->|"4. Calls fn(name, days)"| F["on_submit('Marcus', 2)\nreturns 'Submitted 2 PTO days for Marcus!'"]
+    F -->|"5. Gradio builds HTTP response\nfor result_box"| M2["add_trace_header()\nRuns AFTER call_next()\nSets Server-Timing header"]
+    M2 -->|"6. HTTP 200 + header + JSON"| B2["Browser\nUpdates result_box!"]
+```
+
+### Sequence View (Browser → Uvicorn → FastAPI → Gradio → Python Handler)
+
+```mermaid
+sequenceDiagram
+    actor Browser as User Browser
+    participant Uvi as uvicorn (HTTP Server :7860)
+    participant FA as FastAPI + Middleware (ASGI)
+    participant GR as Gradio (Mounted at "/")
+    participant PY as Python Handler on_submit()
+
+    Browser->>Uvi: 1. Clicks Submit -> HTTP POST /gradio_api/... (["Marcus", 2])
+    Uvi->>FA: 2. Translates raw HTTP into ASGI request
+    Note over FA: 3. Middleware runs BEFORE handler -> await call_next(request)
+    FA->>GR: 4. Forwards to mounted Gradio app (path="/")
+    GR->>PY: 5. Calls on_submit("Marcus", 2)
+    PY-->>GR: 6. Returns "Submitted 2 PTO days for Marcus!"
+    GR-->>FA: 7. Packages JSON/SSE HTTP response
+    Note over FA: 8. Middleware runs AFTER handler -> sets Server-Timing header
+    FA-->>Uvi: 9. Returns ASGI HTTP response
+    Uvi-->>Browser: 10. Sends HTTP 200 + Server-Timing -> Browser updates Result box
+```
+
+---
+
+## 6. Why `await call_next(request)` Splits Middleware Into Before & After
+
+```python
+async def add_trace_header(request: Request, call_next):
+    # <--- Anything written HERE runs BEFORE Gradio / on_submit
+    response = await call_next(request)   # <--- Gradio + on_submit run HERE
+    # <--- Anything written HERE runs AFTER Gradio / on_submit
+    response.headers["Server-Timing"] = ...
+    return response
+```
+
+Exact Java Servlet `Filter` equivalent:
+
+```java
+public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain) {
+    // Runs BEFORE controller
+    chain.doFilter(req, res);   // === await call_next(request)
+    // Runs AFTER controller
+    ((HttpServletResponse) res).setHeader("Server-Timing", "...");
+}
+```
+
+### Why We Mount Gradio onto FastAPI Instead of Calling `demo.launch()`
+* `demo.launch()` starts a hidden internal FastAPI + Uvicorn instance, which doesn't let you cleanly inject custom HTTP middleware.
+* Mounting Gradio with `gr.mount_gradio_app(fastapi_app, demo, path="/")` gives us full control over HTTP response headers (`Server-Timing`) while still getting Gradio's automatic UI components, login screen (`auth=auth_fn`), and per-session `gr.State`.
