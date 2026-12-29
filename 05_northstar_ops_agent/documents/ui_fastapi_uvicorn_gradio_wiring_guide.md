@@ -188,3 +188,31 @@ public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain)
 ### Why We Mount Gradio onto FastAPI Instead of Calling `demo.launch()`
 * `demo.launch()` starts a hidden internal FastAPI + Uvicorn instance, which doesn't let you cleanly inject custom HTTP middleware.
 * Mounting Gradio with `gr.mount_gradio_app(fastapi_app, demo, path="/")` gives us full control over HTTP response headers (`Server-Timing`) while still getting Gradio's automatic UI components, login screen (`auth=auth_fn`), and per-session `gr.State`.
+
+---
+
+## 7. Per-User State (`gr.State`), Scaling Limits & Inactivity Behavior
+
+In [`app/ui.py`](../app/ui.py), each browser tab's session is held in `gr.State`:
+
+```python
+session_id_state = gr.State(generate_session_id("E-101"))
+```
+
+Think of **`gr.State`** as the exact Python equivalent of a **Java `HttpSession` attribute stored in Tomcat's RAM**:
+* `generate_session_id("E-101")` is only the initial placeholder default; as soon as the page loads, `on_page_load()` overwrites it with a fresh unique `session_id` for the signed-in user (e.g., `ns-ops-e-102-<uuid>`).
+* Gradio stores each tab's state in an in-memory Python `dict` (`session_hash -> value`) inside that ECS Fargate container.
+
+### Capacity & Production Readiness
+* **How many users it supports:** Each `gr.State` entry is only a few KB, so **1 ECS Fargate task (0.5 vCPU / 1 GB RAM)** easily holds **hundreds of active users' state** in RAM (and scales to a few thousand concurrent users with ECS Auto Scaling `1 -> 3+` tasks).
+* **Why ALB Sticky Sessions (`lb_cookie`) are required:** Because `gr.State` lives in **local container RAM** (just like default non-replicated Tomcat `HttpSession`), multi-container ECS deployments must route a user back to the same container.
+* **Production guidance:**
+  * **Internal enterprise apps / admin portals / demos (dozens to low-thousands of users):** **Yes**, `gr.State` + ALB `lb_cookie` stickiness works well.
+  * **Hyperscale / zero-downtime public production (100k–millions of users):** **No**—externalize state (Redis/DynamoDB) or swap Container 2 for a stateless **React/Next.js SPA on CloudFront** calling our unchanged AgentCore Runtime (Container 1).
+
+### What Happens After Long Inactivity?
+
+| Scenario | What Happens to `gr.State` (UI RAM) | What Happens to User Data & AI Memory? |
+| :--- | :--- | :--- |
+| **Short idle (e.g., 5–15 min, same ECS task alive)** | `gr.State` still holds the **same `session_id`**. | Even though AgentCore's microVM sleeps after **120s idle**, AgentCore spins up a fresh microVM for that same `session_id` and **reloads full chat history from STM (30-day TTL)** automatically. |
+| **Long idle (hours), ECS task recycled/scaled-in, or browser refresh** | In-memory `gr.State` is **lost** (Gradio prompts a refresh or runs `on_page_load()`, minting a **new `session_id`** and clearing the chat window). | **Zero business data or LTM is lost:** DynamoDB preserves all PTO, expense, pending, and audit records, and AgentCore **LTM** (`/preferences/<actor>/`, `/facts/<actor>/`) automatically carries over into the new session. |
