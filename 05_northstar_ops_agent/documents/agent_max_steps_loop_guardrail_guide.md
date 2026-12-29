@@ -2,7 +2,7 @@
 
 > **Project Context:** `05_northstar_ops_agent` (Northstar Cloud HR & Expense Operations Agent on Amazon Bedrock AgentCore + Strands Agents + DynamoDB + ECS Fargate)  
 > **Purpose:** Explains how the **`max_steps` loop guardrail** prevents runaway LLM tool-calling loops and token burn, concrete real-world scenarios that trigger it, exact runtime behavior when tripped, and the 4-layer production strategy for preventing, handling, and debugging agent loops.  
-> **Companion Docs:** See [`../DESIGN.md`](../DESIGN.md), [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md), and [`./agent_evals_and_runtime_grounding_guide.md`](./agent_evals_and_runtime_grounding_guide.md).
+> **Companion Docs:** See [`../DESIGN.md`](../DESIGN.md), [`../IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md), [`./strands_agent_tool_calling_loop_guide.md`](./strands_agent_tool_calling_loop_guide.md), and [`./agent_evals_and_runtime_grounding_guide.md`](./agent_evals_and_runtime_grounding_guide.md).
 
 ---
 
