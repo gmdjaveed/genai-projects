@@ -10,12 +10,27 @@
 
 Think of the UI container (`Dockerfile.ui`) as **4 nested layers**—an exact 1-to-1 match with Java's web stack:
 
-| Python Piece | What It Actually Is | Exact Java Equivalent | Role in [`app/ui.py`](../app/ui.py) |
-| :--- | :--- | :--- | :--- |
-| **`uvicorn`** | The **HTTP Web Server** listening on port `7860` | **Tomcat / Netty** | Opens the TCP socket (`0.0.0.0:7860`), parses raw HTTP bytes, and sends HTTP responses back. |
-| **`ASGI`** | *Asynchronous Server Gateway Interface* — the standard **interface/contract** between a web server (`uvicorn`) and a Python web app | **Servlet API** (`HttpServletRequest` / `Filter`) | Lets `uvicorn` pass HTTP requests into `FastAPI` asynchronously (ideal for Gradio SSE streams). |
-| **`FastAPI`** | The **Web Framework** implementing ASGI | **Spring Boot / Spring MVC** | Provides `@fastapi_app.middleware("http")` (a Servlet `Filter`) so we can attach the W3C `Server-Timing` trace header to every response. |
-| **`Gradio`** | The **UI Component Framework** (mounted *inside* FastAPI via `gr.mount_gradio_app`) | **UI View Layer** (like Vaadin / React SPA served by Spring) | Auto-generates the browser HTML/JS and wires UI button clicks directly to Python handler functions. |
+| Python / AWS Piece | What It Actually Is | Exact Java / J2EE Equivalent | Separate Process? |
+| :--- | :--- | :--- | :---: |
+| **AWS ALB + ACM + WAFv2** | Edge Reverse Proxy, TLS 1.3 & Load Balancer | **Apache HTTP Server / Nginx** | **Yes** (AWS Public Subnets) |
+| **`uvicorn`** | The **HTTP Web Server Engine** listening on `:7860` | **Tomcat / Netty** HTTP connector | **No — all 4 below run inside ONE Python process (`Dockerfile.ui`, like 1 Tomcat JVM)** |
+| **`ASGI`** | *Asynchronous Server Gateway Interface* — the standard **contract/spec** between `uvicorn` and `FastAPI` | **Servlet API** (`HttpServlet`, `Filter`) | *(interface only — NOT a server)* |
+| **`FastAPI`** | The **Web Framework** implementing ASGI + HTTP Filters (`@fastapi_app.middleware("http")`) | **Spring Boot / Spring MVC + Servlet `Filter`** | *(same Python process)* |
+| **`Gradio`** | The **UI Component Framework** mounted inside FastAPI at `/` | **UI View Layer** (Vaadin / React SPA served by Spring) | *(same Python process)* |
+
+### What Actually Runs Where (Edge LB vs. Single Container Process)
+
+```mermaid
+flowchart LR
+    B["Browser\nHTTPS :443"] --> Edge["AWS ALB + ACM + WAFv2\n(Like Apache / Nginx)\nTLS 1.3 + Load Balancing"]
+
+    Edge -->|"Plain HTTP :7860\n(Private VPC)"| Proc
+
+    subgraph Proc["ONE Single Python Process inside ECS Container 2 (Like ONE Tomcat JVM)"]
+        direction LR
+        U["uvicorn\n(HTTP Engine :7860)"] -->|"calls via ASGI\ninterface"| FA["FastAPI\n+ Server-Timing\nFilter"] --> GR["Gradio ('/')\n+ on_send()"]
+    end
+```
 
 ---
 
@@ -164,6 +179,11 @@ public void doFilter(ServletRequest req, ServletResponse res, FilterChain chain)
     ((HttpServletResponse) res).setHeader("Server-Timing", "...");
 }
 ```
+
+> [!NOTE]
+> **Terminology Clarification ("Middleware" in J2EE vs. Web Frameworks):**
+> - In **Enterprise / J2EE architecture**, *"middleware"* refers to separate integration/messaging brokers (**IBM MQ, TIBCO, Kafka, RabbitMQ, ESBs**).
+> - In **modern web frameworks** (FastAPI, Django, Express.js, ASP.NET Core), *"middleware"* means an **in-process HTTP Request/Response Filter** sitting between the incoming HTTP request and your endpoint—equivalent to a **Java Servlet `Filter`** or **Spring `HandlerInterceptor`**. FastAPI itself is the web framework (like Spring Boot), and `@fastapi_app.middleware("http")` is its Servlet Filter hook.
 
 ### Why We Mount Gradio onto FastAPI Instead of Calling `demo.launch()`
 * `demo.launch()` starts a hidden internal FastAPI + Uvicorn instance, which doesn't let you cleanly inject custom HTTP middleware.
