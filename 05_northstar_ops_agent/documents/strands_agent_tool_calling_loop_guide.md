@@ -30,7 +30,61 @@ Every time the LLM finishes generating one response, it returns a **`stopReason`
 
 ---
 
-## 3. End-to-End Loop Flow Diagram (Example: 2-Day PTO Request)
+## 3. Behind the Scenes Inside `result = agent(enriched_prompt)`
+
+When reading [`app/agent_service.py`](../app/agent_service.py#L332-L337), you see only two lines—with **no explicit `while` loop**:
+
+```python
+agent = Agent(**agent_kwargs)          # 1. Constructor __init__ (wires model, tools, hooks, memory)
+result = agent(enriched_prompt)        # 2. Invokes agent.__call__() (runs hidden Strands loop)
+```
+
+| Line | Capitalization | What Python Calls | Exact Java Equivalent |
+| :--- | :---: | :--- | :--- |
+| `agent = Agent(**agent_kwargs)` | Capital `A` (Class) | Constructor `Agent.__init__` — creates object (no LLM call yet) | `Agent agent = new Agent(config);` |
+| `result = agent(enriched_prompt)` | Lowercase `a` (Instance) | Magic method `agent.__call__` — executes the agent loop | `Result result = agent.invoke(prompt);` |
+
+### What Strands Executes Internally (`while stopReason == "tool_use"`)
+
+```mermaid
+flowchart TD
+    Init["Your Code: agent = Agent(model, system_prompt, tools, hooks, session_manager)\n(Constructor __init__ - wires components, does NOT call LLM yet)"]
+    Call["Your Code: result = agent(enriched_prompt)\n(Calls agent.__call__() - enters Strands internal loop)"]
+
+    Init --> Call
+
+    subgraph StrandsLoop["Hidden Inside Strands SDK (agent.__call__)"]
+        direction TB
+        MemLoad["1. session_manager: Load STM history + LTM (/preferences/ & /facts/)"]
+        LLM["2. Call Amazon Bedrock Converse API (Nova Lite)\nSends: system_prompt + memory + messages + tool schemas"]
+        Check{"3. Check Bedrock\nstopReason?"}
+        HookBefore["4. Fire Hook: GuardrailHookProvider.on_before_tool_call()\nCheck max_steps (<= 6) & BOLA employee isolation"]
+        Blocked{"5. event.cancel_tool\nset by Python?"}
+        RunTool["6. Execute Python @tool or MCP Gateway -> Lambda\n(Pure-Python rules / KB / stage PENDING action)"]
+        HookAfter["7. Fire Hook: on_after_tool_call()\nAppend toolResult to message history"]
+        CancelMsg["5b. Skip tool execution!\nAppend denial message as toolResult"]
+        MemSave["8. session_manager: Save completed turn to STM (triggers async LTM)"]
+
+        MemLoad --> LLM --> Check
+        Check -->|"tool_use"| HookBefore --> Blocked
+        Blocked -->|"No (Allowed)"| RunTool --> HookAfter --> LLM
+        Blocked -->|"Yes (Blocked!)"| CancelMsg --> LLM
+        Check -->|"end_turn"| MemSave
+    end
+
+    Call --> MemLoad
+    MemSave --> Return["Returns final result to agent_service.py\n-> Strip <thinking> tags -> Return AgentResponse JSON"]
+```
+
+### Our 4 Deterministic Plug-In Control Points Inside Strands' Loop
+1. **`system_prompt` & `tools`:** Controls the LLM's instructions and the exact catalog of tools it can see.
+2. **`hooks=[guardrail_hooks]` (`BeforeToolCallEvent` / `AfterToolCallEvent`):** Fires on **every loop iteration**—enforcing `max_steps` and blocking cross-employee BOLA attacks (`event.cancel_tool = denied`) in Python before any tool runs.
+3. **Inside every `@tool` (`app/tools.py`):** Runs pure-Python `policy_rules.py` and stages **only** `pending_actions` (HITL gate).
+4. **`handle_confirm()`:** Bypasses `Agent` completely on Approve/Reject for 100% deterministic atomic DynamoDB commits.
+
+---
+
+## 4. End-to-End Loop Flow Diagram (Example: 2-Day PTO Request)
 
 Suppose **Marcus (`E-102`)** sends: *"Submit a 2-day PTO request for E-102 from 2027-03-10 to 2027-03-11."*
 
@@ -64,9 +118,35 @@ sequenceDiagram
     Note over Svc: Loop exits -> returns AgentResponse(status="awaiting_confirmation")
 ```
 
+### Compact Text Trace (Same 2-Day PTO Example)
+
+```text
+User: "Submit a 2-day PTO request for E-102 from 2027-03-10 to 2027-03-11"
+
+-- Loop 1 ----------------------------------------------------------
+Strands -> Nova Lite : SYSTEM_PROMPT + 5 tool schemas + user prompt
+Nova Lite -> Strands : stopReason="tool_use" -> get_employee_record(employee_id="E-102")
+Strands (Python)     : 1) GuardrailHookProvider (max_steps + BOLA check)
+                       2) MCP Gateway -> Lambda -> DynamoDB -> {pto_balance_days: 14.0}
+
+-- Loop 2 ----------------------------------------------------------
+Strands -> Nova Lite : Conversation + toolResult({pto_balance_days: 14.0})
+Nova Lite -> Strands : stopReason="tool_use" -> submit_pto_request(employee_id="E-102", ...)
+Strands (Python)     : 1) GuardrailHookProvider (max_steps + BOLA check)
+                       2) Pure-Python rules + stage pending_actions[ACT-...] (PENDING)
+                       3) Returns {status: "PENDING_HUMAN_APPROVAL", action_id: "ACT-..."}
+
+-- Loop 3 ----------------------------------------------------------
+Strands -> Nova Lite : Conversation + toolResult(PENDING_HUMAN_APPROVAL)
+Nova Lite -> Strands : stopReason="end_turn" -> "Staged ACT-... Click Approve or Reject."
+
+-- Loop Ends -------------------------------------------------------
+Strands returns final text -> agent_service.py returns AgentResponse(status="awaiting_confirmation")
+```
+
 ---
 
-## 4. Three Dynamic Outcomes Inside the Same Loop
+## 5. Three Dynamic Outcomes Inside the Same Loop
 
 Because each loop iteration reacts to the **live `toolResult`** (and Python guardrails intercept every tool call), the exact same code handles all three cases cleanly:
 
@@ -78,7 +158,7 @@ Because each loop iteration reacts to the **live `toolResult`** (and Python guar
 
 ---
 
-## 5. Where This Lives in the Codebase
+## 6. Where This Lives in the Codebase
 
 * **Loop invocation:** `result = agent(enriched_prompt)` in [`app/agent_service.py`](../app/agent_service.py#L337).
 * **Python tool-call interceptor (`max_steps` + BOLA):** `GuardrailHookProvider.on_before_tool_call()` in [`app/agent_service.py`](../app/agent_service.py#L73-L112).
