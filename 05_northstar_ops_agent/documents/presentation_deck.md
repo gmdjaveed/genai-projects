@@ -44,7 +44,7 @@ paginate: true
 | :--- | :--- |
 | **Edge & Perimeter Security** | Amazon Route 53 · ACM TLS 1.3 · AWS WAFv2 (IP Rate Limit + OWASP Common + Bad Inputs) · Application Load Balancer (`lb_cookie`) · VPC Private Subnets |
 | **Web Tier (Container 2)** | Gradio 6 + FastAPI on **Amazon ECS Fargate (`linux/amd64`)** · Target Tracking Auto Scaling · `aws-opentelemetry-distro` (ADOT) · W3C `Server-Timing` |
-| **Agentic AI Tier (Container 1)** | **Amazon Bedrock AgentCore Runtime V2 (`linux/arm64` Firecracker microVMs)** · Strands Agents SDK · Amazon Nova Lite (Runtime) & Nova Pro (Eval Judge) |
+| **Agentic AI Tier (Container 1)** | **Amazon Bedrock AgentCore Runtime V2 (`linux/arm64` Firecracker microVMs)** · Strands Agents SDK · Amazon Nova Lite (Core LLM) & Nova Pro (Eval Judge LLM) |
 | **Knowledge, Memory & MCP** | **Managed Bedrock Knowledge Base** (Titan Embed V2 + S3) · **AgentCore Memory** (STM + LTM) · **AgentCore Gateway (MCP SigV4)** · AWS Lambda (Active X-Ray) |
 | **Operational State & Audit** | **Amazon DynamoDB** (5 On-Demand tables: `employees`, `pto_requests`, `expense_claims`, `pending_actions` with TTL, immutable `audit_log`) |
 | **Observability, Testing & IaC** | AWS X-Ray · CloudWatch GenAI Observability & Logs Insights · `pytest` + `moto` + Golden Trajectory Evals · Modular Two-Pass **Terraform** (73 resources) |
