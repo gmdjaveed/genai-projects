@@ -50,7 +50,10 @@ flowchart LR
 
 ## 2. Local PyCharm (`APP_MODE=local`) vs. AWS Cloud (`APP_MODE=aws`) & Mocked Testing
 
-A common onboarding question is: **"When I run locally in PyCharm, what runs on my laptop and what still calls live AWS?"**
+A common onboarding question is: **"What runs on my laptop in `APP_MODE=local` vs. what moves into AWS containers in `APP_MODE=aws`?"**
+
+### Mode A — Local PyCharm (`APP_MODE=local`)
+Both Python apps run on your laptop (`:7860` → `:8080` over local `httpx`), while still calling **live AWS `us-east-1` backends** using temporary STS `AssumeRole` credentials (`northstar-05-workload`):
 
 ```mermaid
 flowchart LR
@@ -75,11 +78,31 @@ flowchart LR
     P2 -.->|"Live DB Inspector (RO)"| DDB
 ```
 
-### What Changes Across All 4 Run & Test Modes (Zero Code Changes!)
+### Mode B — AWS Production (`APP_MODE=aws`, Zero Code Changes)
+The exact same Python files run inside **two AWS containers** (`Dockerfile.ui` on ECS Fargate + `Dockerfile.agent` on AgentCore Runtime V2), authenticating with **native IAM Roles** (zero `.env` / zero static keys) and switching `client.py` to `invoke_agent_runtime()`:
+
+```mermaid
+flowchart LR
+    B["User Browser\nhttps://ops-agent.DOMAIN"] --> Edge["Route 53 + ALB SG + ACM TLS 1.3\n+ WAFv2 + ALB (lb_cookie)"]
+
+    subgraph AWS_Prod["AWS us-east-1 (APP_MODE=aws — Native IAM Roles, Zero Static Keys)"]
+        Edge -->|"Private VPC :7860"| C2["Container 2: ECS Fargate UI\nDockerfile.ui (X86_64, ADOT)\nui-task-role"]
+        C2 -->|"bedrock-agentcore:\ninvoke_agent_runtime()\n(SigV4 + traceParent)"| C1["Container 1: AgentCore Runtime V2\nDockerfile.agent (ARM64 microVM, ADOT)\nruntime-role"]
+
+        C1 -->|"HTTPS SigV4 (IAM Role)"| LLM["Bedrock Nova Lite / Pro"]
+        C1 -->|"HTTPS SigV4 (IAM Role)"| KB["Managed Bedrock KB"]
+        C1 -->|"HTTPS SigV4 (IAM Role)"| MEM["AgentCore Memory (STM + LTM)"]
+        C1 -->|"HTTPS SigV4 (IAM Role)"| MCP["AgentCore MCP Gateway -> Lambda"]
+        C1 -->|"HTTPS SigV4 (IAM Role)"| DDB["DynamoDB (5 Tables)"]
+        C2 -.->|"Live DB Inspector (RO)"| DDB
+    end
+```
+
+### What Changes Across All 5 Run & Test Modes (Zero Code Changes!)
 
 | Mode / Test Tier | Command | Where UI & Agent Run | Mocked Locally vs. Live AWS `us-east-1` |
 | :--- | :--- | :--- | :--- |
-| **1. Offline Unit Tests** (`17/17`, ~4s, `$0`) | `pytest -m "not integration" -v` | Single pytest process (no HTTP servers) | **100% Mocked / Offline:** DynamoDB mocked in RAM via **`moto`** (`@mock_aws`), KB uses local `.md` fallback (`use_local_fallback=True`), LLM mocked, MCP & Memory disabled. **Zero AWS calls.** |
+| **1. Offline Unit Tests** (`17/17`, ~4s, `$0`) | `pytest -m "not integration" -v` | Single pytest process (no HTTP servers) | **100% Mocked / Offline:** DynamoDB mocked in RAM via **`moto`** (`with mock_aws():` in [`tests/conftest.py`](../tests/conftest.py)), KB uses local `.md` fallback (`use_local_fallback=True`), MCP & Memory disabled (`enable_mcp=False, enable_memory=False` in [`tests/test_agent_unit.py`](../tests/test_agent_unit.py)), and tools/hooks tested directly without calling Bedrock LLM. **Zero AWS calls.** |
 | **2. Live AWS Integration Tests** (`2/2`) | `pytest -m integration -v` | Single pytest process calling `OpsAgentService` | **Live AWS `us-east-1`:** Real Bedrock KB, Nova Lite, MCP Gateway → Lambda, and DynamoDB (staged HITL actions are cleanly rolled back via `REJECT`). |
 | **3. Golden Trajectory + Judge Evals** (`4/4`) | `python tests/eval_trajectory.py [--with-judge]` | Single eval runner calling `OpsAgentService` | **Live AWS `us-east-1`:** Real end-to-end tool trajectories + optional `amazon.nova-pro-v1:0` LLM-as-a-Judge. |
 | **4. Local PyCharm Dev** (`APP_MODE=local`) | `python -m app.agent_server` + `python -m app.ui` | **2 local processes:** `:8080` + `:7860` (`httpx` bridge) | **Live AWS `us-east-1` backends** authenticated via temporary STS `AssumeRole` (`AWS_PROFILE=northstar-05-workload` in `.env`). |
