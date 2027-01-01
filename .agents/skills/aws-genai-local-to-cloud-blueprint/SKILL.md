@@ -117,3 +117,4 @@ Always build all three tiers and verify before pushing containers:
 2. **Executive Artifacts:**
    - Generate a formula-driven **Excel cost workbook** (`documents/*_aws_cost_estimate.xlsx`) comparing *Turned Off*, *Deployed Idle (Pass 1)*, and *Low-Capacity Running (Pass 2)* by SKU, Pricing Type, and Service.
    - Generate a **Presentation Slide Deck** in both Marp Markdown (`documents/presentation_deck.md`) and cross-platform PowerPoint (`documents/*_presentation.pptx` via `python-pptx`) summarizing problem, requirements, architecture, flows, security, observability, evals, cost, and a 5-minute live demo script.
+   - Generate a **Codebase Architecture & Walkthrough Guide** (`documents/codebase_architecture_and_walkthrough_guide.md`) with Mermaid module/execution/exception diagrams, Local PyCharm (`APP_MODE=local`) vs. AWS (`APP_MODE=aws`) vs. offline mocked-test breakdowns, and a Python-to-Java quick-reference table for fast team onboarding.
